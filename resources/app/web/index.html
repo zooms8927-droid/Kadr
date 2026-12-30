@@ -1,0 +1,73 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Кадр • Пульт ведущего</title>
+<link rel="stylesheet" href="style.css">
+<header><b class="brand">◩　КАДР</b><button id="tools" title="Меню ведущего · F8">Меню</button><span id="status">Экран не подключён</span><b id="clock"></b><button id="phone">Телефон</button><select id="display" aria-label="Монитор зала" title="Монитор зала"><option>Поиск мониторов…</option></select><button id="screen">Экран зала</button></header>
+<main><aside><div class="row"><b>Сценарий</b><button id="more" title="Действия со сценарием">⋯</button><button id="add" class="blue">＋ Файлы</button></div><input id="findItem" type="search" hidden placeholder="Поиск · Esc закрыть"><button id="addSource">＋ Браузер или окно</button><button hidden id="editSource">Изменить источник</button><button hidden id="repair">Обработать презентацию</button><small hidden id="progress" role="status"></small><div id="list"></div><div class="row"><button id="up">↑</button><button id="down">↓</button><button id="del">Удалить</button></div><small id="save"></small><div class="row"><button id="export">Сохранить в файл</button><button id="import">Открыть</button></div></aside>
+<article>
+<div id="lab" hidden>
+ <div class="row"><b>ТЕСТ ВИДЕО</b><select id="variant" aria-label="Режим теста"><option value="A">A · 0.3.11</option><option value="B" selected>B · Rust</option></select>
+ <span id="diskStatus">Подключение…</span><div class="spacer"></div><button id="csv" disabled>Скачать CSV</button><button id="closeTest" title="Ctrl + Shift + F12">Скрыть</button></div>
+ <div id="measurement" role="status">Запустите видео в эфир. Замер длится 10 секунд.</div>
+</div>
+<div class="pair">
+<section><label class="red">●　ЭФИР <span id="liveName"></span></label><div class="frame" id="live"></div></section>
+<section><label class="gold">◉　ПРЕДПРОСМОТР <span id="preName"></span></label><div class="frame" id="pre"></div></section>
+</div>
+<div id="transportVideo" class="row" hidden><button id="vBack">−10 с</button><input id="vSeek" type="range" min="0" max="1" step="0.1" aria-label="Позиция видео"><button id="vForward">+10 с</button><b id="vTime"></b><button id="vStart">С начала</button><button id="vEdit" title="Параметры ролика">⋯</button></div>
+<div class="row" id="sources"><button id="sourceOpen">Браузер и захват экрана</button><small id="sourceState"></small><button hidden id="siteFocus">Окно сайта</button><button hidden id="sourceStop" class="active">Остановить захват</button></div>
+<div class="row" id="slideMode"><label class="direct"><input type="checkbox" id="instant">Слайды сразу в эфир</label><label class="direct" title="После вывода фото или слайда в эфир выбрать следующий материал. Отключает мгновенный показ."><input type="checkbox" id="advance">Следующий в предпросмотре</label><div class="spacer"></div><div id="pages" hidden><button id="backSlide">‹</button> <select id="slide"></select> <button id="fwdSlide">›</button></div></div><div class="row bar"><button id="pause">Ⅱ　Пауза</button><button id="hold">▶ / Ⅱ Ролик</button><button id="hide">В чёрный</button><div class="spacer"></div><div class="row takeGroup"><button id="execute" hidden>Команда</button><button id="prev" aria-label="Предыдущий материал" title="Предыдущий материал">‹</button><button id="next" aria-label="Следующий материал" title="Следующий материал">›</button><button class="goldbtn" id="take">В эфир</button></div></div>
+<div class="pair">
+<section class="panel"><div class="row"><b>Заставка паузы</b><button id="setPause">Фото / видео</button></div>
+<div class="row"><div id="poster" class="frame"></div><div><div id="pauseName">Перерыв</div><button id="defaultPause">Сбросить</button></div></div>
+<small>Видео на паузе зациклено и без звука.</small>
+<h3>Заметки к выбранному материалу</h3><textarea id="notes" placeholder="Заметки к слайду"></textarea>
+<div class="row tools"><b>Таймер</b><output id="remaining">01:00</output>
+<label><input id="minutes" type="number" min="0" max="599" value="1"> мин</label>
+<label><input id="seconds" type="number" min="0" max="59" value="0"> сек</label></div>
+<div class="row tools"><button class="blue" id="timerStart">Пуск</button><button id="timerPause">Пауза</button><button id="timerStop">Стоп и скрыть</button></div>
+<div class="timerLayout"><label><input id="timerFull" type="checkbox"> На весь экран</label><select aria-label="Расположение таймера" id="timerPlace"><option value="0">Сверху слева</option><option value="1">Сверху по центру</option><option value="2">Сверху справа</option><option value="3">Слева по центру</option><option value="4">По центру</option><option value="5">Справа по центру</option><option value="6">Снизу слева</option><option value="7">Снизу по центру</option><option value="8">Снизу справа</option></select><label>Размер <input type="range" min="3" max="16" id="timerSize" value="6"><output id="timerScale">100%</output></label></div><div class="row tools"><b>Счёт</b><button id="scoreMore" title="Раунды и результаты">⋯</button><button id="addTeam">＋ Команда</button><button id="score">Показать</button><button id="zero">Обнулить</button></div>
+<div id="teams"></div></section>
+<section class="panel">
+<nav><button id="mix" class="blue">Музыка</button><button id="yaTab">Управление медиаклавишами</button><button id="inputTab">Микрофон</button></nav>
+<div id="yaPanel" hidden>
+<h3>Управление медиаклавишами</h3>
+<small>Включите трек во внешнем плеере. Команды получит активный плеер Windows. Если запущены другие плееры, остановите их.</small>
+<div class="row"><button id="fallbackKeys" class="blue">Включить управление</button></div>
+<p id="yaStatus" role="status">Управление выключено</p>
+<div class="row" id="yaTransport" hidden><button id="yaPrev">‹ Назад</button><button id="yaToggle">▶ / Ⅱ</button><button id="yaNext">Далее ›</button></div>
+<button id="yaOff" hidden>Отключить управление</button>
+<p><small>Плейлист и громкость меняются во внешнем плеере. Приглушение по микрофону работает с локальной очередью КАДР.</small></p>
+</div>
+<div id="mixer"><div class="row"><button id="track">＋ Треки</button><button id="mPrev">⏮</button><button id="music">▶ Пуск</button><button id="mNext">⏭</button><button id="duck">Приглушить</button></div><select id="repeat"><option value="off">По очереди</option><option value="one">Повтор трека</option><option value="all">Повтор списка</option></select><div id="queue"></div><small id="song">Трек не выбран</small>
+<p>Громкость <input id="vol" type="range" value="75"></p>
+<div class="row"><input aria-label="Позиция трека" type="range" id="seek" min="0" max="1000" value="0"><small id="songTime">0:00</small></div>
+<details id="bindings"><summary>Звуки по горячим клавишам</summary>
+<div class="row"><select id="binding" aria-label="Сочетание клавиш"></select><button id="assignSound">Назначить файл</button><button id="clearSound">Снять</button></div>
+<div class="row"><button id="trySound">Прослушать</button><button id="stop">Остановить звуки</button></div>
+</details></div><div hidden id="inputPanel"><p></p><button id="mic">Подключить аудиовход</button><select id="devices"></select>
+<p>Уровень <meter min="-70" max="0" value="-70" id="level"></meter></p>
+Порог <input id="gate" type="range" min="-65" max="-8" value="-35"> <span id="db">−35 дБ</span>
+<p>При речи <input id="low" type="range" value="20"> <span id="pct">20%</span></p><small>Только для фонового трека. Подайте на вход отдельный сигнал микрофонов с микшера.</small></div>
+</section></div></article></main>
+<div id="popup" hidden></div>
+<dialog id="workspace"><div class="row"><b id="workTitle"></b><button id="workClose" aria-label="Закрыть">×</button></div><div id="workBody"></div></dialog>
+<dialog id="sourceDialog">
+<div class="row"><b id="sourceTitle">Источник показа</b><button id="sourceCancel" aria-label="Закрыть">✕</button></div>
+<input id="sourceName" maxlength="80" placeholder="Название в сценарии (необязательно)" aria-label="Название в сценарии"><select id="sourceKind" aria-label="Что показать"><option value="site">Браузер КАДР · сайт по адресу</option><option value="window">Окно браузера или приложения</option><option value="screen">Весь экран</option></select>
+<input type="url" id="siteUrl" placeholder="https://example.com" aria-label="Адрес сайта" autocomplete="off">
+<div id="sourceList" hidden><select id="sourceSelect" aria-label="Окно или экран"></select><button id="sourceRefresh">Обновить</button></div>
+<p id="sourceInfo"></p><div id="sourceSaveRow" class="row"><small id="sourceHint"></small><button id="sourceSave">В сценарий</button></div>
+<div class="frame"><video id="sourcePreview" muted autoplay playsinline></video></div>
+<p id="sourceMessage" role="status"></p>
+<div class="row"><button id="sourcePreviewBtn" class="blue">Предпросмотр</button><button id="sourceChange" hidden>Изменить</button><button id="sitePreviewFocus" hidden>Окно сайта</button><button class="goldbtn" id="sourceTake" disabled>В эфир</button></div>
+</dialog>
+<dialog id="startup" aria-labelledby="question">
+<div class="brand">◩　КАДР</div>
+<h2 id="question">Открыть прошлый проект?</h2>
+<p id="summary">Проверяем автосохранение…</p>
+<button id="resume" class="blue" disabled>Да, продолжить</button>
+<button id="fresh" disabled>Нет, новый проект</button>
+<small>Новый проект начнётся с пустого сценария. После первого сохранения прошлый проект останется в резервной копии.</small>
+<button id="backup" hidden>Открыть резервную копию</button>
+</dialog>
+<dialog id="modal"><div class="row"><b>Пульт по Wi-Fi</b><button id="close">✕</button></div><p>Одна доверенная сеть с компьютером</p><select id="addresses"></select><div id="qr"></div><small id="url"></small><p><button id="disconnect">Отключить телефоны</button></p></dialog>
+<div id="toast" hidden></div><script src="qrcode.js"></script><script type="module" src="app.js"></script></html>

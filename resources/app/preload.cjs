@@ -1,0 +1,19 @@
+const {contextBridge,ipcRenderer}=require('electron')
+if(!window.opener)contextBridge.exposeInMainWorld('kadr',{
+ onDisk:fn=>ipcRenderer.on('disk',(_,data)=>fn(data)),
+ pressure:state=>ipcRenderer.invoke('pressure',state),
+ captureList:kind=>ipcRenderer.invoke('captureList',kind),
+ capturePrepare:(kind,id)=>ipcRenderer.invoke('capturePrepare',kind,id),
+ captureClose:()=>ipcRenderer.invoke('captureClose'),
+ captureFocus:()=>ipcRenderer.invoke('captureFocus'),
+ onCaptureLost:fn=>ipcRenderer.on('capture-lost',()=>fn()),
+ onSiteError:fn=>ipcRenderer.on('site-error',()=>fn()),
+ presentation:(ext,data)=>ipcRenderer.invoke('presentation',ext,data),
+ windowsMedia:(id,cmd)=>ipcRenderer.invoke('windowsMedia',id,cmd),
+ storageSpace:()=>ipcRenderer.invoke('storageSpace'),
+ displays:()=>ipcRenderer.invoke('displays'),
+ select:id=>ipcRenderer.invoke('select',id),
+ listen:fn=>ipcRenderer.on('screens',(_,info)=>fn(info)),
+ stop:()=>ipcRenderer.invoke('stop'),
+ reveal:()=>ipcRenderer.invoke('reveal')
+})
