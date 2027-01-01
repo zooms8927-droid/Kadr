@@ -199,6 +199,29 @@ fn serve(
     if !host {
         return Ok(());
     }
+    // Only public artwork, never scenario content or a pairing key.
+    let asset: Option<(&str, &[u8])> = match first {
+        "GET /kadr.svg HTTP/1.1" => Some((
+            "image/svg+xml",
+            include_bytes!("../assets/wide-on-dark.svg"),
+        )),
+        "GET /favicon.ico HTTP/1.1" => Some(("image/x-icon", include_bytes!("../assets/Kadr.ico"))),
+        "GET /kadr-32.png HTTP/1.1" => Some(("image/png", include_bytes!("../assets/kadr-32.png"))),
+        "GET /kadr-180.png HTTP/1.1" => {
+            Some(("image/png", include_bytes!("../assets/kadr-180.png")))
+        }
+        "GET /kadr-192.png HTTP/1.1" => {
+            Some(("image/png", include_bytes!("../assets/kadr-192.png")))
+        }
+        "GET /kadr-512.png HTTP/1.1" => {
+            Some(("image/png", include_bytes!("../assets/kadr-512.png")))
+        }
+        _ => None,
+    };
+    if let Some((kind, bytes)) = asset {
+        write!(s,"HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: private, max-age=3600\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",bytes.len())?;
+        return s.write_all(bytes);
+    }
     let mut response = None;
     if first == "GET / HTTP/1.1" {
         response = Some(("text/html", include_str!("phone.html").to_string()))

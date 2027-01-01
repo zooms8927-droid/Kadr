@@ -16,6 +16,7 @@ const FILES: &[(&str, &[u8])] = include!(env!("KADR_PAYLOAD"));
 unsafe fn shortcut(folder: &Path, link: &Path) -> windows::core::Result<()> {
     let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
     shell.SetPath(&HSTRING::from(folder.join("Kadr-Native.exe").as_path()))?;
+    shell.SetIconLocation(&HSTRING::from(folder.join("Kadr-Native.exe").as_path()), 0)?;
     shell.SetWorkingDirectory(&HSTRING::from(folder))?;
     let file: IPersistFile = shell.cast()?;
     file.Save(&HSTRING::from(link), true)
@@ -46,6 +47,26 @@ unsafe fn install(root: &Path, links: &Path) -> io::Result<PathBuf> {
     shortcut(&dir, &link).map_err(io::Error::other)?;
     Ok(dir)
 }
+unsafe fn branded_message(
+    text: &HSTRING,
+    title: &HSTRING,
+    style: MESSAGEBOX_STYLE,
+) -> MESSAGEBOX_RESULT {
+    use windows::core::PCWSTR;
+    MessageBoxIndirectW(&MSGBOXPARAMSW {
+        cbSize: std::mem::size_of::<MSGBOXPARAMSW>() as u32,
+        hInstance: windows::Win32::Foundation::HINSTANCE(
+            windows::Win32::System::LibraryLoader::GetModuleHandleW(None)
+                .unwrap()
+                .0,
+        ),
+        lpszText: PCWSTR(text.as_ptr()),
+        lpszCaption: PCWSTR(title.as_ptr()),
+        dwStyle: style | MB_USERICON,
+        lpszIcon: PCWSTR(1 as *const u16),
+        ..Default::default()
+    })
+}
 fn main() {
     unsafe {
         let title = HSTRING::from(format!("КАДР Native {VERSION}"));
@@ -67,24 +88,17 @@ fn main() {
             let root = PathBuf::from(env::var_os("LOCALAPPDATA").ok_or(io::ErrorKind::NotFound)?)
                 .join("Programs");
             let text=format!("Установить КАДР в {}\\Kadr-Native-{VERSION} и добавить ярлык в меню «Пуск»?\n\nДругие версии и пользовательские сценарии останутся на месте.",root.display());
-            if MessageBoxW(
-                None,
-                &HSTRING::from(text),
-                &title,
-                MB_YESNO | MB_ICONQUESTION,
-            ) != IDYES
-            {
+            if branded_message(&HSTRING::from(text), &title, MB_YESNO) != IDYES {
                 return Ok(());
             }
             let folder = install(&root, &programs()?)?;
-            MessageBoxW(
-                None,
+            branded_message(
                 &HSTRING::from(format!(
                     "Установлено в {}\nОткройте КАДР через меню «Пуск».",
                     folder.display()
                 )),
                 &title,
-                MB_OK | MB_ICONINFORMATION,
+                MB_OK,
             );
             Ok(())
         })();

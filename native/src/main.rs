@@ -71,6 +71,7 @@ enum Action {
     Stage,
 }
 struct App {
+    logo: Option<Rc<Image>>,
     d: desk::Desk,
     last_video: Option<(u64, bool, bool, Option<u128>)>,
     preparing: Option<Video>,
@@ -1286,6 +1287,7 @@ unsafe fn run() -> windows::core::Result<()> {
         lpfnWndProc: Some(wnd),
         hInstance: instance,
         lpszClassName: name,
+        hIcon: LoadIconW(instance, PCWSTR(1 as *const u16))?,
         hCursor: LoadCursorW(None, IDC_ARROW)?,
         style: CS_HREDRAW | CS_VREDRAW,
         ..Default::default()
@@ -1307,7 +1309,8 @@ unsafe fn run() -> windows::core::Result<()> {
             None,
         )
     };
-    let main = make(w!("КАДР Native · 0.6.0"))?;
+    let title = HSTRING::from(concat!("КАДР Native · ",env!("CARGO_PKG_VERSION")));
+    let main = make(PCWSTR(title.as_ptr()))?;
     let stage = make(w!("КАДР · Зал"))?;
     let mut paths = std::env::args_os()
         .skip(1)
@@ -1363,6 +1366,7 @@ unsafe fn run() -> windows::core::Result<()> {
     d.sound = make(w!("Звук"))?;
     d.monitor = stage::Mirror::new(main, stage);
     let mut app = App {
+        logo: Image::from_bytes(include_bytes!("../assets/wide-on-dark-1536.png")),
         d,
         last_video: None,
         preparing: None,

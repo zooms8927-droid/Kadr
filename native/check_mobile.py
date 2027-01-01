@@ -17,6 +17,11 @@ try:
   page.goto(url)
   page.wait_for_function('document.querySelector("#scenario").options.length===6')
   page.wait_for_selector('#frame img')
+  assert page.locator('header img').evaluate('el=>el.naturalWidth===768')
+  for asset in ('kadr.svg','kadr-32.png','kadr-180.png','kadr-192.png','kadr-512.png','favicon.ico'):
+   result=page.request.get(url.split('#')[0].rstrip('/')+'/'+asset)
+   assert result.ok and result.body()==(Path(__file__).parent/'assets'/('Kadr.ico' if asset=='favicon.ico' else 'wide-on-dark.svg' if asset=='kadr.svg' else asset)).read_bytes(),asset
+  print("brand assets OK")
   errors=[]
   page.on("pageerror",lambda e: errors.append(str(e)))
   page.wait_for_function('document.querySelectorAll("#future .cue").length>=4')
@@ -27,7 +32,7 @@ try:
    assert page.locator('#upcoming').is_visible()==(w>=700)
    if w>=1000:
     assert page.locator('#tools').bounding_box()['x']>page.locator('#visual').bounding_box()['x']
-   if w in [390,768,1280]:page.screenshot(path=str(here/f"mobile057-{w}.png"))
+   if w in [390,768,1280]:page.screenshot(path=str(here/f"mobile061-{w}.png"))
   page.click('#clicker')
   assert page.locator('#take').is_visible() and not page.locator('#main').is_visible()
   page.click('#next')

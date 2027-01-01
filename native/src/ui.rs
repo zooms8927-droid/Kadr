@@ -76,6 +76,16 @@ impl Drop for Image {
     }
 }
 impl Image {
+    pub unsafe fn from_bytes(bytes: &[u8]) -> Option<Rc<Self>> {
+        let stream = windows::Win32::UI::Shell::SHCreateMemStream(Some(bytes))?;
+        let mut raw = null_mut();
+        if GdipLoadImageFromStream(&stream, &mut raw) == Ok && !raw.is_null() {
+            Some(Rc::new(Self(raw, RefCell::default(), Some(stream))))
+        } else {
+            None
+        }
+    }
+
     pub unsafe fn load(item: &Cue) -> Option<Rc<Self>> {
         let mut raw = null_mut();
         let memory = if item.pending() {
@@ -83,13 +93,8 @@ impl Image {
         } else {
             item.image_bytes()
         };
-        if let Some(stream) =
-            memory.and_then(|v| windows::Win32::UI::Shell::SHCreateMemStream(Some(&v)))
-        {
-            if GdipLoadImageFromStream(&stream, &mut raw) == Ok && !raw.is_null() {
-                return Some(Rc::new(Self(raw, RefCell::default(), Some(stream))));
-            }
-            raw = null_mut();
+        if let Some(image) = memory.as_deref().and_then(|bytes| Self::from_bytes(bytes)) {
+            return Some(image);
         }
         if item.pending() {
             return None;

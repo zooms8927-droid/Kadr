@@ -1,4 +1,9 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>КАДР · Пульт</title>
+<meta name="theme-color" content="#151823">
+<link rel="icon" type="image/png" sizes="32x32" href="/kadr-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/kadr-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/kadr-512.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/kadr-180.png">
 <style>
 *{box-sizing:border-box}body{background:#101116;color:#f7f7ff;font:15px system-ui;margin:16px auto;padding:0 14px;max-width:530px}button{font:inherit;font-weight:550;padding:13px 6px;background:#2c303e;border:none;color:white;border-radius:10px;overflow:hidden;text-overflow:ellipsis;cursor:pointer;touch-action:manipulation}button:active{opacity:.55}section,nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}#pads,nav{grid-template-columns:repeat(3,minmax(0,1fr))}nav{background:#1c1e28;padding:4px;border-radius:12px;gap:3px}nav button{background:transparent;font-size:14px}nav .active,.chosen{background:#3658c4}#take{background:#ffc05b;color:#18171b;grid-column:span 2;font-weight:700}p{padding:10px;background:#20212a;border-radius:8px;overflow-wrap:anywhere;margin:10px 0}small{color:#a7b3d5}.on{background:#9e3947}#video{display:block;color:#9be2c0;overflow-wrap:anywhere}button:disabled{opacity:.5}
 #pre{color:#ffcb6e;margin:8px 0;overflow-wrap:anywhere}#frame,.thumb{display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;background:#08090d;border-radius:10px;container-type:inline-size}
@@ -30,7 +35,7 @@
 #arrange button{padding:7px 16px}.helper #arrange{display:none}
 body{color-scheme:dark;--panel:#1b1e28;--line:#303646;--gold:#ffca76;margin:12px auto;padding-bottom:24px}
 header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-header b{letter-spacing:2px;margin-right:auto}
+header b{margin-right:auto}header b img{display:block;width:96px;height:32px}@media(max-width:365px){header b img{width:72px;height:24px}header button#clicker,header button#hostMode{padding-inline:7px}}
 header button,#hostMode{font-size:14px;min-height:42px;padding:8px 12px;margin:0}
 #link{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
 #status{float:none}#connection{background:#1b2928}
@@ -120,7 +125,7 @@ input[type=checkbox]{accent-color:#688afa}
  .tablet #frame{max-width:47vh}
 }
 </style>
-<header><b>◩ КАДР</b><button id="clicker">Кликер</button><button id="hostMode">Ведущий</button></header><div id="link"><small id="status">Подключение…</small><span id="connection"></span></div>
+<header><b><img src="/kadr.svg" alt="КАДР" width="96" height="32"></b><button id="clicker">Кликер</button><button id="hostMode">Ведущий</button></header><div id="link"><small id="status">Подключение…</small><span id="connection"></span></div>
 <details id="preferences"><summary>Настроить пульт</summary>
 <label id="layoutLabel">Вид пульта<select id="layout"><option value="auto">Авто</option><option value="phone">Телефон</option><option value="tablet">Планшет</option></select></label>
 <button id="fullscreen">На весь экран</button>

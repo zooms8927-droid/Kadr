@@ -951,7 +951,11 @@ pub unsafe fn paint(app: &mut App, dc: HDC, w: i32, h: i32) {
     }
     fill(dc, rect(0, 0, w, 66), 0x1a1b22);
     fill(dc, rect(0, 65, w, 1), 0x31333c);
-    text(dc, rect(20, 0, 115, 65), "◩    К А Д Р", 19, TEXT, true);
+    if let Some(logo) = &app.logo {
+        logo.render(dc, rect(15, 0, 108, 65), false);
+    } else {
+        text(dc, rect(20, 0, 115, 65), "КАДР", 19, TEXT, true);
+    }
     p.btn(
         rect(137, 13, if d.locked { 145 } else { 68 }, 39),
         if d.locked {

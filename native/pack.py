@@ -84,6 +84,7 @@ def main():
     notices(folder / "ThirdPartyNotices.txt")
     sources = [(ROOT / x, x) for x in (".gitignore", "Cargo.toml", "Cargo.lock", "README-RU.md", "build.rs", "check.cjs", "check_mobile.py", "pack.py", "setup.rs")]
     sources += [(p, "src/" + p.name) for p in sorted((ROOT / "src").iterdir()) if p.suffix in (".rs", ".ps1", ".html")]
+    sources += [(p, "assets/" + p.name) for p in sorted((ROOT / "assets").iterdir()) if p.suffix in (".png", ".svg", ".ico")]
     sources.append((folder / "ThirdPartyNotices.txt", "ThirdPartyNotices.txt"))
     hashes = []
     with tempfile.TemporaryDirectory() as temp:

@@ -455,11 +455,13 @@ mod tests {
     fn stable_only() {
         assert!(version("v0.6.10") > version("0.6.9"));
         assert!(version("0.7.0-rc.1").is_none());
-        assert!(
-            release(br#"{"tag_name":"v0.6.1","draft":false,"prerelease":false}"#)
-                .unwrap()
-                .contains("Доступна")
-        );
+        let [major, minor, patch] = version(VERSION).unwrap();
+        let reply = |tag: &str| {
+            let data = json!({"tag_name": tag, "draft": false, "prerelease": false});
+            release(data.to_string().as_bytes()).unwrap()
+        };
+        assert!(reply(&format!("v{major}.{minor}.{}", patch + 1)).contains("Доступна"));
+        assert!(reply(&format!("v{VERSION}")).contains("Более новой стабильной версии нет"));
         assert!(release(br#"{"tag_name":"v0.8.0","draft":true,"prerelease":false}"#).is_none());
     }
     #[test]
