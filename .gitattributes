@@ -4,4 +4,4 @@
 *.mjs -text
 
 # Exclude the archived Electron app from GitHub language statistics.
-resources/app/** linguist-detectable=false
+resources/app/** linguist-vendored
