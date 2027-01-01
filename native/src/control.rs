@@ -15,6 +15,9 @@ pub struct Control {
     pub rehearsal: bool,
     pub resume: Option<(Arc<Cue>, f64)>,
     pub check: Option<mpsc::Receiver<String>>,
+    pub update: Option<mpsc::Receiver<String>>,
+    pub route: Vec<String>,
+    pub missing: usize,
     pub disconnected: bool,
     pub display_change: Option<Instant>,
     powered: bool,
@@ -104,6 +107,18 @@ impl App {
             return;
         }
         self.d.ctrl.last = Some(Instant::now());
+        let Some(id) = auto_id() else { return };
+        let data = self.session_data(id);
+        if self.d.ctrl.saved != data {
+            if store("session.json", &data) {
+                self.d.ctrl.saved = data
+            } else {
+                self.status =
+                    "Не удалось сохранить состояние эфира · проверьте место на диске".into()
+            }
+        }
+    }
+    pub fn session_data(&self, id: Value) -> Value {
         let pos = self
             .player
             .as_ref()
@@ -121,33 +136,91 @@ impl App {
                         .map(|i| (i, *t as u64))
                 })
             });
-        let Some(id) = auto_id() else { return };
-        let data = json!({"auto":id,"pos":pos,"selected":self.selected,"scores":self.d.scores,"timer":self.d.timer,"left":self.d.seconds()});
-        if self.d.ctrl.saved != data && store("session.json", &data) {
-            self.d.ctrl.saved = data;
-        }
+        let live = self
+            .live
+            .as_ref()
+            .and_then(|v| self.items.iter().position(|c| Arc::ptr_eq(v, c)));
+        let marked: std::collections::HashSet<_> = self.d.marks.iter().map(Arc::as_ptr).collect();
+        let marks: Vec<_> = self
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| marked.contains(&Arc::as_ptr(c)).then_some(i))
+            .collect();
+        json!({"auto":id,"pos":pos,"selected":self.selected,"scores":self.d.scores,
+            "timer":self.d.timer,"left":self.d.seconds(),"live":live,
+            "board":self.d.board,"hold":self.d.hold,"reveal":self.d.reveal,
+            "marks":marks,"rounds":self.d.rounds,"history":&self.d.history[self.d.history.len().saturating_sub(100)..],
+            "locked":self.d.locked,"visible":self.visible || self.d.ctrl.disconnected})
     }
     pub fn crashed(&self) -> bool {
         if self.test {
             return false;
         }
-        let v = read("session.json");
-        v.is_object() && auto_id().is_some_and(|id| v["auto"] == id)
+        session_from(&show::home()).is_some()
     }
     pub unsafe fn recover_runtime(&mut self) {
         if self.test {
             return;
         }
-        let v = read("session.json");
-        if !v.is_object() || auto_id().is_none_or(|id| v["auto"] != id) {
+        let Some(v) = session_from(&show::home()) else {
             return;
-        }
+        };
         self.restore_data(&v);
+        self.status = "Сеанс восстановлен · проверьте предпросмотр".into();
+        if self.d.ctrl.resume.is_some() {
+            self.status = "Восстановлено · «В эфир» продолжит ролик с сохранённой позиции".into()
+        }
+        if v["visible"]==true && self.visible && self.confirm(
+            "Предыдущий сеанс завершился аварийно. Вернуть последний слайд, табло или заставку на экран зала?\nВидео, захват и отсчёт останутся остановленными. При отмене материалы останутся в пульте.") {
+            self.restore_stage(&v);
+        } else if v["visible"]==true {
+            self.d.timer=false;
+            if self.d.ctrl.resume.is_none() {
+                if let Some(i)=v["live"].as_u64(){self.select(i as usize)}
+            }
+        }
+        self.d.locked = v["locked"] == true;
+    }
+    pub unsafe fn restore_stage(&mut self, v: &Value) {
+        if let Some(card) = v["live"]
+            .as_u64()
+            .and_then(|i| self.items.get(i as usize))
+            .filter(|c| c.raw["sourceCue"].is_null() && matches!(c.kind, Kind::Image | Kind::Text))
+        {
+            let frame = Image::load(card);
+            if card.kind != Kind::Image || frame.is_some() {
+                self.live = Some(card.clone());
+                self.on_air = frame;
+            } else {
+                self.status = "Не удалось загрузить последний слайд".into()
+            }
+        }
+        self.d.board = v["board"] == true;
+        self.d.hold = !self.d.board && v["hold"] == true;
+        if self.d.hold {
+            let poster = self.d.doc.poster();
+            if poster.kind == Kind::Image {
+                self.d.poster = Image::load(&poster)
+            }
+        }
+        self.surfaces();
+        repaint(self.stage);
     }
     pub unsafe fn restore_data(&mut self, v: &Value) {
         if let Ok(scores) = serde_json::from_value(v["scores"].clone()) {
             self.d.scores = scores;
         }
+        self.d.history = serde_json::from_value(v["history"].clone()).unwrap_or_default();
+        self.d.rounds = serde_json::from_value(v["rounds"].clone()).unwrap_or_default();
+        self.d.reveal = v["reveal"].as_u64().map(|n| n.min(12) as usize);
+        self.d.marks = v["marks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|n| self.items.get(n.as_u64()? as usize).cloned())
+            .collect();
+        self.d.ctrl.resume = None;
         self.d.left = v["left"].as_u64().unwrap_or(0).min(35999);
         self.d.timer = v["timer"] == true && self.d.left > 0;
         self.d.deadline = None;
@@ -167,6 +240,9 @@ impl App {
             self.d.ctrl.power(self.visible || self.d.locked);
             self.runtime_save();
         }
+        if self.d.ctrl.disconnected && self.d.ctrl.display_change.is_none() {
+            self.d.ctrl.display_change = Some(Instant::now());
+        }
         if self
             .d
             .ctrl
@@ -174,30 +250,28 @@ impl App {
             .is_some_and(|t| t.elapsed().as_millis() > 600)
         {
             self.d.ctrl.display_change = None;
-            if !self.d.ctrl.rehearsal {
-                if GetSystemMetrics(SM_CMONITORS) < 2 && self.visible {
-                    self.d.ctrl.disconnected = true;
-                    self.visible = false;
-                    if let Some(p) = &mut self.player {
-                        let _ = p.pause();
-                    }
-                    self.d.screen = false;
-                    self.d.cast = None;
-                    self.d.pre = None;
-                    self.d.ready = None;
-                    let _ = ShowWindow(self.stage, SW_HIDE);
-                    self.surfaces();
-                    self.status = "Экран отключён · видео на паузе".into();
-                } else if GetSystemMetrics(SM_CMONITORS) > 1
-                    && (self.visible || self.d.ctrl.disconnected)
-                {
-                    self.d.ctrl.disconnected = false;
-                    self.open_stage();
-                    self.surfaces();
-                    self.status = "Экран подключён · проверьте показ".into();
+            self.reconnect_outputs();
+            repaint(self.main);
+        }
+        if self.d.edit.is_none() && self.d.popup.is_none() && !self.d.tools {
+            if let Some(result) = self
+                .d
+                .ctrl
+                .update
+                .as_ref()
+                .and_then(|rx| match rx.try_recv() {
+                    Ok(msg) => Some(msg),
+                    Err(mpsc::TryRecvError::Empty) => None,
+                    Err(_) => Some("Ошибка проверки обновлений".into()),
+                })
+            {
+                self.d.ctrl.update = None;
+                self.status = result.lines().next().unwrap_or_default().into();
+                repaint(self.main);
+                if !self.protect_show() {
+                    self.info(&result)
                 }
             }
-            repaint(self.main);
         }
         if let Some(result) = self
             .d
@@ -376,7 +450,15 @@ impl App {
     }
 }
 fn auto_id() -> Option<Value> {
-    let m = std::fs::metadata(show::home().join("auto.json")).ok()?;
+    auto_id_in(&show::home())
+}
+pub fn session_from(dir: &std::path::Path) -> Option<Value> {
+    let bytes = std::fs::read(dir.join("session.json")).ok()?;
+    let v: Value = serde_json::from_slice(&bytes).ok()?;
+    (v.is_object() && v["auto"] == auto_id_in(dir)?).then_some(v)
+}
+pub fn auto_id_in(dir: &std::path::Path) -> Option<Value> {
+    let m = std::fs::metadata(dir.join("auto.json")).ok()?;
     Some(json!([
         m.len(),
         m.modified()

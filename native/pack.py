@@ -51,6 +51,7 @@ def main():
     parser.add_argument("--demo", type=Path)
     parser.add_argument("--screen", type=Path)
     parser.add_argument("--phone-screen", type=Path)
+    parser.add_argument("--tablet-screen", type=Path)
     parser.add_argument("--menu-screen", type=Path)
     parser.add_argument("--group-screen", type=Path)
     parser.add_argument("--card-screen", type=Path)
@@ -66,6 +67,8 @@ def main():
         shutil.copy(args.demo, folder)
     if args.screen:
         shutil.copyfile(args.screen, folder / "Пульт.png")
+    if args.tablet_screen:
+        shutil.copyfile(args.tablet_screen, folder / "Планшет.png")
     if args.phone_screen:
         shutil.copyfile(args.phone_screen, folder / "Телефон.png")
     if args.menu_screen:
@@ -79,7 +82,7 @@ def main():
     if args.mini_screen:
         shutil.copyfile(args.mini_screen, folder / "Минимализм.png")
     notices(folder / "ThirdPartyNotices.txt")
-    sources = [(ROOT / x, x) for x in (".gitignore", "Cargo.toml", "Cargo.lock", "README-RU.md", "build.rs", "check.cjs", "pack.py", "setup.rs")]
+    sources = [(ROOT / x, x) for x in (".gitignore", "Cargo.toml", "Cargo.lock", "README-RU.md", "build.rs", "check.cjs", "check_mobile.py", "pack.py", "setup.rs")]
     sources += [(p, "src/" + p.name) for p in sorted((ROOT / "src").iterdir()) if p.suffix in (".rs", ".ps1", ".html")]
     sources.append((folder / "ThirdPartyNotices.txt", "ThirdPartyNotices.txt"))
     hashes = []

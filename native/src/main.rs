@@ -17,6 +17,7 @@ use video::Video;
 mod menu;
 mod phone;
 mod popup;
+mod reliability;
 mod slides;
 mod stage;
 use serde_json::{json, Value};
@@ -135,6 +136,10 @@ unsafe extern "system" fn monitors(m: HMONITOR, _: HDC, r: *mut RECT, data: LPAR
 }
 impl App {
     unsafe fn open_stage(&mut self) {
+        if self.d.ctrl.disconnected {
+            self.status = "Экран отключён · выберите выход в меню экранов".into();
+            return;
+        }
         if let Some(r) = self.stage_rect() {
             SetWindowLongPtrW(
                 self.stage,
@@ -211,15 +216,27 @@ impl App {
         }
         if let Some(p) = &mut self.player {
             p.update();
-            if p.revealed() || p.error() != 0 {
+            p.guard_start();
+            if p.revealed() && p.error() == 0 {
                 self.d.ctrl.prior = None;
                 self.d.ctrl.retiring = None;
             }
             if p.error() != 0 {
                 self.status = format!("Ошибка воспроизведения · {:08X}", p.error());
-                self.player = None;
-                self.live = None;
-                self.on_air = None;
+                // Roll back a failed take to the last visible material. A
+                // previous video stays paused until the operator resumes it.
+                self.player = self.d.ctrl.retiring.take();
+                if let Some(old) = &self.player {
+                    let _ = old.mf.SetMuted(self.test || old.cue.gain == 0.);
+                    self.live = Some(old.cue.clone());
+                    self.on_air = None;
+                } else if let Some((cue, pic)) = self.d.ctrl.prior.take() {
+                    self.live = Some(cue);
+                    self.on_air = pic;
+                } else {
+                    self.live = None;
+                    self.on_air = None;
+                }
                 self.surfaces();
                 repaint(self.stage);
                 repaint(self.main);
@@ -227,7 +244,14 @@ impl App {
         }
     }
     unsafe fn prepare_next(&mut self) {
+        // Release speculative decoder surfaces under memory pressure.
+        if self.d.stats.memory_pressure() {
+            self.preparing = None;
+            self.idle_since = Instant::now();
+            return;
+        }
         if self.d.ctrl.retiring.is_some()
+            || self.d.ctrl.check.is_some()
             || self.d.no_preload
             || self.d.hold
             || self.d.board
@@ -259,7 +283,7 @@ impl App {
         };
         if let Some(p) = &self.preparing {
             if Arc::ptr_eq(c, &p.cue) {
-                if p.error() != 0 {
+                if p.error() != 0 || (!p.ready() && p.start.elapsed().as_secs() >= 15) {
                     self.warm_failed = Arc::downgrade(c);
                     self.preparing = None;
                 }
@@ -335,6 +359,9 @@ impl App {
         if cue.kind == Kind::Image && self.preview.is_none() {
             return Err("Проверьте файл изображения".into());
         }
+        if self.d.ctrl.disconnected {
+            return Err("Экран отключён · выберите выход в меню экранов".into());
+        }
         if !self.visible {
             self.open_stage()
         }
@@ -355,8 +382,8 @@ impl App {
             let started = Instant::now();
             let io = disk::io_bytes();
             let mut p =
-                if self.preparing.as_ref().is_some_and(|p| {
-                    Arc::ptr_eq(&p.cue, &cue) && p.error() == 0 && p.route_current()
+                if self.preparing.as_mut().is_some_and(|p| {
+                    Arc::ptr_eq(&p.cue, &cue) && p.error() == 0 && p.refresh_route()
                 }) {
                     self.preparing.take().unwrap()
                 } else {
@@ -402,8 +429,17 @@ impl App {
         if !self.d.marks.iter().any(|v| Arc::ptr_eq(v, &cue)) {
             self.d.marks.push(cue.clone())
         }
+        // If a second take arrives during startup, keep the visible source,
+        // not an intermediate player that has never presented a frame.
+        let pending = self.player.as_ref().is_some_and(|p| !p.revealed());
+        let prior = if pending {
+            self.d.ctrl.prior.take()
+        } else {
+            None
+        };
         self.stop_fade();
         if cue.kind == Kind::Video {
+            self.d.ctrl.prior = prior;
             if let Some(old) = self
                 .live
                 .as_ref()
@@ -424,12 +460,18 @@ impl App {
             }
         }
         self.last_video = None;
-        self.d.ctrl.retiring = None;
-        if next.is_some() {
-            if let Some(mut old) = self.player.take() {
-                let _ = old.pause();
+        if let Some(mut old) = self.player.take() {
+            if old.revealed() {
                 let _ = old.mf.SetMuted(true);
+                let _ = old.pause();
                 self.d.ctrl.retiring = Some(old);
+            }
+        }
+        if next.is_none() {
+            if let Some(old) = self.d.ctrl.retiring.take() {
+                if self.d.cast.is_none() && self.visible && !self.test {
+                    self.replace_video(&old, &cue);
+                }
             }
         }
         self.d.ctrl.view.revision += 1;
@@ -450,9 +492,25 @@ impl App {
         repaint(self.stage);
         Ok(())
     }
+    unsafe fn replace_video(&self, old: &Video, cue: &Cue) {
+        // WS_CLIPCHILDREN excludes the video from WM_PAINT. Prepare pixels
+        // before hiding it, then replace the uncovered client area in one blit.
+        let r = size(self.stage);
+        let dc = GetDC(self.stage);
+        if dc.is_invalid() {
+            return;
+        }
+        if let Some(buf) = ui::Buffer::new(dc, r.right, r.bottom) {
+            ui::frame(buf.dc, r, Some(cue), self.preview.as_deref(), true);
+            old.visibility(false);
+            let _ = BitBlt(dc, 0, 0, r.right, r.bottom, buf.dc, 0, 0, SRCCOPY);
+        }
+        let _ = ReleaseDC(self.stage, dc);
+    }
     unsafe fn black(&mut self) {
         self.stop_fade();
         self.d.ctrl.retiring = None;
+        self.preparing = None;
         self.d.ctrl.view.peek = None;
         self.d.ctrl.view.bmp = None;
         self.d.break_player = None;
@@ -504,16 +562,22 @@ impl App {
                 }
             }
             Action::Stage => {
-                if self.visible {
-                    self.black();
-                    let _ = ShowWindow(self.stage, SW_HIDE);
-                    self.d.ctrl.outputs.clear();
-                    self.visible = false
+                if self.visible || self.d.ctrl.disconnected {
+                    if self.protect_show()
+                        && !self.test
+                        && !self.confirm("Остановить показ и закрыть экран зала?")
+                    {
+                        return;
+                    }
+                    self.close_stage();
                 } else {
                     self.open_stage()
                 }
             }
             Action::Black => self.black(),
+            Action::Pause if self.d.ctrl.disconnected => {
+                self.status = "Экран отключён · видео остаётся на паузе".into()
+            }
             Action::Pause if self.d.hold => self.command(5),
             Action::Pause => {
                 if let Some(p) = &mut self.player {
@@ -564,11 +628,6 @@ impl App {
             let before = p.ended;
             if p.first.is_none() && p.playing() && pos > c.start {
                 p.first = Some(p.start.elapsed().as_millis());
-                if self.d.stats.active {
-                    self.d
-                        .log
-                        .push(format!("{} мс", p.start.elapsed().as_millis()))
-                }
             }
             if p.playing()
                 && !p.ended
@@ -688,7 +747,7 @@ impl App {
                 }
                 p.resize();
             } else {
-                self.stage_frame(dc, r)
+                self.stage_frame(dc, r);
             }
         } else if r.right > 0 && r.bottom > 0 {
             let mut canvas = std::mem::take(&mut self.d.ctrl.graphics);
@@ -896,6 +955,15 @@ unsafe extern "system" fn wnd(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 };
                 a.command(1100 + k)
             }
+            WM_CLOSE
+                if a.protect_show()
+                    && !a.confirm(if h == a.main {
+                        "Сейчас идёт выступление. Закрыть КАДР и остановить показ?"
+                    } else if h == a.stage {
+                        "Закрыть экран зала и остановить показ?"
+                    } else {
+                        "Скрыть материалы поверх эфира?"
+                    }) => {}
             WM_CLOSE if h == a.d.timer_hw => {
                 a.d.timer = false;
                 a.d.deadline = None;
@@ -905,25 +973,14 @@ unsafe extern "system" fn wnd(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 a.d.board = false;
                 a.d.hold = false;
                 a.d.timer = false;
+                a.d.deadline = None;
+                a.d.break_player = None;
                 a.surfaces()
             }
-            WM_CLOSE
-                if (a.d.locked
-                    || a.visible
-                        && !a.d.ctrl.rehearsal
-                        && (a.player.is_some()
-                            || a.d.timer
-                            || a.d.board
-                            || a.d.cast.is_some()
-                            || a.d.screen
-                            || a.live
-                                .as_ref()
-                                .is_some_and(|c| a.items.iter().any(|v| Arc::ptr_eq(c, v)))))
-                    && !a.confirm("Завершить выступление?") => {}
             WM_GETMINMAXINFO if h == a.main => {
                 (*(lp.0 as *mut MINMAXINFO)).ptMinTrackSize = POINT { x: 940, y: 700 }
             }
-            WM_CLOSE if h == a.stage => a.action(Action::Stage),
+            WM_CLOSE if h == a.stage => a.close_stage(),
             WM_CLOSE => {
                 if a.d.ctrl.check.is_some() {
                     a.status = "Дождитесь проверки вложений".into();
@@ -944,8 +1001,13 @@ unsafe extern "system" fn wnd(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 }
             }
             WM_DISPLAYCHANGE if h == a.main => {
-                a.d.ctrl.extra.clear();
                 a.d.ctrl.outputs.clear();
+                a.d.ctrl.extra.clear();
+                if a.visible && !a.d.ctrl.rehearsal && !a.d.ctrl.route.is_empty() {
+                    let _ = ShowWindow(a.stage, SW_HIDE);
+                    let _ = ShowWindow(a.d.timer_hw, SW_HIDE);
+                    let _ = ShowWindow(a.d.overlay, SW_HIDE);
+                }
                 if a.d.screen {
                     a.black();
                 }
@@ -1245,7 +1307,7 @@ unsafe fn run() -> windows::core::Result<()> {
             None,
         )
     };
-    let main = make(w!("КАДР Native · 0.5.3"))?;
+    let main = make(w!("КАДР Native · 0.6.0"))?;
     let stage = make(w!("КАДР · Зал"))?;
     let mut paths = std::env::args_os()
         .skip(1)
@@ -1362,6 +1424,15 @@ unsafe fn run() -> windows::core::Result<()> {
             }
         }
         assert!(!app.items.is_empty());
+        if std::env::var_os("KADR_TEST_MIRRORS").is_some() {
+            app.open_stage();
+            for (w, h) in [(1920, 1080), (1280, 720)] {
+                let mut o = outputs::Output::new(ui::rect(0, 0, w, h))?;
+                o.check_hidden(app.stage, app.d.timer_hw);
+                app.d.ctrl.outputs.push(o);
+            }
+            println!("hidden DWM copies=2");
+        }
     } else if test && !boot_test {
         app.load(std::mem::take(&mut paths));
     }
@@ -1684,6 +1755,43 @@ unsafe fn verify(ms: u128, step: &mut u32) {
         if ms > 3400 && *step != 99 {
             *step = 99;
             println!("disk_samples={}", a.d.stats.samples.len());
+            if std::env::var_os("KADR_TEST_EXTENDED").is_some() {
+                let mut lines =
+                    a.d.stats
+                        .csv()
+                        .lines()
+                        .map(|l| l.split(';').count())
+                        .collect::<Vec<_>>();
+                let width = lines.remove(0);
+                assert!(width == 32 && !lines.is_empty() && lines.iter().all(|n| *n == width));
+                a.command(157);
+                assert!(!a.d.stats.active);
+                a.command(157);
+                assert!(a.d.stats.active);
+                println!("monitor and CSV OK");
+                let last = a.items.len() - 1;
+                a.select(0);
+                a.take().unwrap();
+                let slide = a.live.clone().unwrap();
+                a.select(last);
+                a.take().unwrap();
+                let p = a.player.as_mut().unwrap();
+                p.pause().unwrap();
+                p.start -= std::time::Duration::from_secs(2);
+                p.guard_start();
+                assert!(!p.restarted && !p.playing());
+                // DComp can recover an early error via HWND. Fail both
+                // renderers to exercise the terminal rollback path.
+                for _ in 0..2 {
+                    let Some(v) = &a.player else { break };
+                    v.simulate_open_error();
+                    a.video_events();
+                }
+                assert!(
+                    a.player.is_none() && a.live.as_ref().is_some_and(|c| Arc::ptr_eq(c, &slide))
+                );
+                println!("paused guard and rollback OK");
+            }
             a.action(Action::Black);
             PostQuitMessage(0)
         }
@@ -1708,6 +1816,10 @@ impl App {
                 println!("archive preview OK");
             }
             self.take().unwrap();
+            if std::env::var_os("KADR_TEST_STALLED_START").is_some() {
+                let v = self.player.as_mut().unwrap();
+                v.simulate_missing_play();
+            }
         }
         let Some(p) = self.player.as_ref() else {
             println!("FAILED {}", self.status);
@@ -1747,6 +1859,11 @@ impl App {
             }
         {
             let p = self.player.as_ref().unwrap();
+            println!(
+                "restart={} copies={}",
+                p.restarted,
+                self.d.ctrl.outputs.len()
+            );
             println!("run={} warm={} ready={:?} first={:?} render={:?} frames={:?} drop={:?} read={} position={:.3} duration={:.3} err={:X}",*step,p.warm,p.ready_ms(),p.frame_ms(),p.rendered_ms,p.frames(false),p.frames(true),p.bytes(),p.position(),p.duration(),p.error());
             if self.d.stats.test_minute
                 || *step == 3
@@ -1764,10 +1881,21 @@ impl App {
                     q.bytes()
                 );
             }
+            let engine = self.preparing.as_ref().map(Video::engine_id);
             *step += 1;
             let now = Instant::now();
             self.take().unwrap();
-            println!("switch_call_ms={}", now.elapsed().as_millis());
+            let current = self.player.as_ref().unwrap();
+            let reused = engine == Some(current.engine_id());
+            println!(
+                "switch_call_ms={} reused={} prior_held={}",
+                now.elapsed().as_millis(),
+                reused,
+                self.d.ctrl.retiring.is_some()
+            );
+            if !current.revealed() && self.d.ctrl.retiring.is_some() {
+                assert!(!self.d.ctrl.retiring.as_ref().unwrap().playing());
+            }
         }
         false
     }

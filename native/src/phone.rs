@@ -51,6 +51,7 @@ pub struct Phone {
     roster: String,
     last_catalog: Value,
     team_names: Vec<String>,
+    published: Option<(u64, u64)>,
     revision: u64,
     stamp: u64,
     loop_frames: Vec<String>,
@@ -134,6 +135,7 @@ impl Phone {
             roster: desk::id(),
             last_catalog: Value::Null,
             team_names: vec![],
+            published: None,
             revision: 1,
             stamp: 1,
             loop_frames: vec![],
@@ -323,7 +325,9 @@ impl App {
             p.team_names = names.clone();
             p.roster = desk::id()
         }
-        if p.last_catalog != catalog {
+        let changed = p.last_catalog != catalog;
+        let catalog_changed = changed || p.published.is_none();
+        if changed {
             p.catalog_id = desk::id();
             p.last_catalog = catalog;
             p.revision += 1
@@ -335,6 +339,7 @@ impl App {
             ..Default::default()
         };
         if helper {
+            p.published = None;
             p.cards.clear();
             p.enlarged = false;
             p.loop_frames.clear();
@@ -409,6 +414,7 @@ impl App {
                 .filter(|c| c.kind == Kind::Video && c.raw["sourceCue"].is_null())
             {
                 if !p.attempt
+                    && !self.d.stats.defer_preload()
                     && self.idle_since.elapsed().as_millis() > 750
                     && p.job.is_none()
                     && !self.player.as_ref().is_some_and(Video::playing)
@@ -427,13 +433,24 @@ impl App {
                     p.job = None
                 }
             }
-            let previews:Vec<_>=p.cards.iter().enumerate().map(|(i,(c,card))|{
- let frames=if i==0&&!p.loop_frames.is_empty(){p.loop_frames.clone()}else{card.iter().cloned().collect()};
- if c.raw["sourceCue"].is_object(){json!({"n":self.selected+i,"art":true,"sub":"Подготовка на ПК","name":"Источник","dark":true,"frames":[]})}else{
- json!({"n":self.selected+i,"name":c.title,"video":c.kind==Kind::Video,"frames":frames,"art":c.kind==Kind::Text,"dark":c.raw["dark"],"sub":c.subtitle})}
- }).collect();
-            view.catalog = json!({"id":p.catalog_id,"rows":p.last_catalog}).to_string();
-            view.preview = json!({"rev":p.revision,"stamp":p.stamp,"rows":previews}).to_string();
+            if p.published != Some((p.revision, p.stamp)) {
+                let previews: Vec<_> = p.cards.iter().enumerate().map(|(i,(c,card))| {
+                    let n = self.selected+i;
+                    if c.raw["sourceCue"].is_object() {
+                        return json!({"n":n,"art":true,"sub":"Подготовка на ПК","name":"Источник","dark":true,"frames":[]});
+                    }
+                    let frames = if i==0 && !p.loop_frames.is_empty() {
+                        p.loop_frames.as_slice()
+                    } else { card.as_slice() };
+                    json!({"n":n,"name":c.title,"video":c.kind==Kind::Video,"frames":frames,
+                        "art":c.kind==Kind::Text,"dark":c.raw["dark"],"sub":c.subtitle})
+                }).collect();
+                view.preview =
+                    json!({"rev":p.revision,"stamp":p.stamp,"rows":previews}).to_string();
+            }
+            if catalog_changed {
+                view.catalog = json!({"id":p.catalog_id,"rows":p.last_catalog}).to_string();
+            }
             let sel = self.items.get(self.selected);
             let live = self.live.as_ref();
             let note = |c: Option<&Arc<Cue>>| {
@@ -489,10 +506,33 @@ impl App {
             data.as_object_mut()
                 .unwrap()
                 .extend(more.as_object().unwrap().clone());
-            data["video"] = json!({"inactive":video.is_none(),"label":if playing{"Ⅱ Видео"}else{"▶ Видео"},"info":video.map(|v|format!("{} / {}",ui::time(v.position()),ui::time(v.duration()))).unwrap_or_default()});
+            let (elapsed, total) = video
+                .map(|v| (v.position(), v.duration()))
+                .unwrap_or_default();
+            data["video"] = json!({
+                "inactive":video.is_none(),
+                "label":if playing{"Ⅱ Видео"}else{"▶ Видео"},
+                "info":if video.is_some(){format!("{} / {}",ui::time(elapsed),ui::time(total))}else{String::new()},
+                "left":if total.is_finite() && total > 0.0 && elapsed.is_finite(){
+                    Some((total-elapsed).max(0.0).ceil() as u64)
+                }else{None}
+            });
         }
         view.read = data.to_string();
-        *p.data.lock().unwrap() = view;
+        {
+            // Transfer unchanged payloads without rebuilding or copying base64 frames.
+            let mut last = p.data.lock().unwrap();
+            if !helper {
+                if p.published == Some((p.revision, p.stamp)) {
+                    std::mem::swap(&mut last.preview, &mut view.preview);
+                }
+                if !catalog_changed {
+                    std::mem::swap(&mut last.catalog, &mut view.catalog);
+                }
+                p.published = Some((p.revision, p.stamp));
+            }
+            *last = view;
+        }
         if let Some(cmd) = cmd {
             self.remote(&cmd);
             repaint(self.main)

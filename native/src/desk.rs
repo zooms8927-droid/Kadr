@@ -80,7 +80,6 @@ pub struct Desk {
     pub marks: Vec<Arc<Cue>>,
     pub actual: Vec<String>,
     pub stats: disk::Stats,
-    pub log: Vec<String>,
     pub slides: Option<mpsc::Receiver<Result<Vec<PathBuf>, String>>>,
     pub deck_name: String,
     pub export: Option<mpsc::Receiver<std::io::Result<()>>>,
@@ -192,6 +191,7 @@ impl App {
         let h = &d.doc.header;
         let m = CreatePopupMenu().unwrap();
         d.ctrl.view.menu(m);
+        sub(m,"Настройки и обновления",menu::children(165));
         add(m, 1401, "Избранное", false);
         if !d.locked {
             add(m, 745, "Недавние сценарии", false)
@@ -415,7 +415,7 @@ impl App {
                 (156, "Данные Native"),
                 (159, "Закрепить копию на ПК"),
                 (160, "Очистить временные медиа"),
-                (157, "Диагностика видео"),
+                (157, "Монитор производительности"),
                 (158, "Выгрузить CSV"),
             ],
         );
@@ -524,6 +524,8 @@ impl App {
         }
         if n == 155 {
             self.d.display = number(0, 32)? as usize;
+            self.d.ctrl.route.clear();
+            self.d.ctrl.missing=0;
             if !self.test {
                 self.save_options()
             }
@@ -945,6 +947,9 @@ impl App {
     }
 
     unsafe fn do_command(&mut self, n: usize) -> Result<(), String> {
+        if self.d.ctrl.disconnected && matches!(n,4|5|10|40|60) {
+            return Err("Сначала подключите экран зала или выберите другой выход".into())
+        }
         let i = self.selected;
         let item = self.items.get(i).cloned();
         let cue = || item.as_ref().ok_or("Выберите материал");
@@ -1397,23 +1402,27 @@ impl App {
                 }
             }
 
+            161..=164 => self.service(n)?,
             150 => self.info(&format!(
-                "Материалов — {}\nМониторов — {}\nЗал открыт — {}\nТелефон включён — {}\nМикрофон — {}\nПроверьте звук и изображение в зале.",
+                "Материалов — {}\nМониторов — {}\nЗал открыт — {}\nТелефон включён — {}\nМикрофон — {}\n{}\nПроверьте звук и изображение в зале. Для проверки кодеков выберите «Проверить файлы».",
                 self.items.len(),
                 GetSystemMetrics(SM_CMONITORS),
-                self.visible,
-                self.d.phone.is_some(),
-                self.d.audio.mic.is_some()
+                if self.visible {"да"} else {"нет"},
+                if self.d.phone.is_some() {"да"} else {"нет"},
+                if self.d.audio.mic.is_some() {"да"} else {"нет"},
+                self.preflight()
             )),
             151 => {
                 if self.player.is_some()||self.d.preview_player.is_some()||self.d.break_player.is_some() {
                     return Err("Сначала остановите показ видео".into());
                 }
                 if self.d.ctrl.check.is_some(){return Err("Проверка уже идёт".into());}
+                self.preparing=None;
+                let summary=self.preflight();
                 let doc=self.d.doc.snapshot(&self.items);let (tx,rx)=mpsc::channel();self.d.ctrl.check=Some(rx);
                 self.status="Проверяю файлы и видеокодеки…".into();
                 std::thread::spawn(move||{let ok=CoInitializeEx(None,COINIT_MULTITHREADED).is_ok();
-                 let _=tx.send(doc.inspect());if ok{CoUninitialize();}});
+                 let _=tx.send(format!("{}\n{}", summary, doc.inspect()));if ok{CoUninitialize();}});
             }
             152 => {
                 self.d.notified.clear();
@@ -1459,11 +1468,11 @@ impl App {
             157 => {
                 self.d.stats.active = !self.d.stats.active;
                 self.d.scroll = 0;
-                self.info(&format!(
-                    "Диагностика · {}\nОтклик плеера · мс\n{}",
-                    if self.d.stats.active { "включена" } else { "выключена" },
-                    self.d.log.join("\n")
-                ))
+                self.status = if self.d.stats.active {
+                    "Монитор производительности включён"
+                } else { "Монитор производительности скрыт" }.into();
+                self.panel_surfaces();
+                repaint(self.main);
             }
             158 => {
                 if let Some(path) = save_as(self.main, "csv") {
@@ -1680,15 +1689,15 @@ impl App {
                 }
                 let welcome = self.live.clone();
                 self.switch(p);
+                if self.visible {
+                    self.live = welcome;
+                    repaint(self.stage);
+                }
                 if !kind.is_empty() {
                     self.d.dirty = None;
                     if kind == "автосохранение" {
                         self.recover_runtime();
                     }
-                }
-                if self.visible {
-                    self.live = welcome;
-                    repaint(self.stage);
                 }
                 self.surfaces();
             }
@@ -1698,18 +1707,13 @@ impl App {
         repaint(self.main);
     }
     fn save_options(&self) {
-        let _ = std::fs::create_dir_all(show::home());
-        let _ = std::fs::write(
-            show::home().join("options.json"),
-            json!([
+        let _ = control::store("options.json",&json!([
                 self.d.direct,
                 self.d.advance,
                 self.d.display,
                 self.d.no_preload,
                 self.d.follow_audio
-            ])
-            .to_string(),
-        );
+            ]));
     }
     pub fn restore_options(&mut self) {
         if let Ok(data) = std::fs::read(show::home().join("options.json")) {
@@ -1837,6 +1841,7 @@ impl App {
         let before = self.items.len();
         self.d.ctrl.prefs = json!({});
         self.verify_view();
+        self.verify_reliability();
         self.d.ctrl.prefs = json!({});
         assert!(menu::marked(&self.d, 738));
         self.command(738);
@@ -1994,6 +1999,19 @@ impl App {
         self.sync_phone();
         let data = format!("{:?}", self.d.phone.as_ref().unwrap().data.lock().unwrap());
         assert!(!data.contains("items") && !data.contains("cards"));
+        {
+            let view = self.d.phone.as_ref().unwrap().data.lock().unwrap();
+            assert_eq!(view.preview, "{}");
+            assert_eq!(view.catalog, "{}");
+        }
+        self.d.helper = false;
+        self.sync_phone();
+        self.sync_phone();
+        {
+            let view = self.d.phone.as_ref().unwrap().data.lock().unwrap();
+            assert!(view.catalog.contains("rows") && view.preview.contains("rows"));
+            assert!(!view.preview.contains("PRIVATE_WINDOW") && !view.catalog.contains("SECRET"));
+        }
         self.command(131);
 
         assert!(self.take().is_err());
@@ -2316,7 +2334,12 @@ impl App {
                     self.d.marks.iter().any(|a| Arc::ptr_eq(a, c)),
                 );
                 if c.kind == Kind::Video {
-                    add(m, 9, "Предпросмотр видео", self.d.preview_player.is_some())
+                    add(m, 9, "Предпросмотр видео", self.d.preview_player.is_some());
+                    let perf = CreatePopupMenu().unwrap();
+                    add(perf, 734, "Готовить следующий ролик", !self.d.no_preload);
+                    add(perf, 157, "Монитор производительности", self.d.stats.active);
+                    add(perf, 158, "Выгрузить CSV", false);
+                    let _ = AppendMenuW(m, MF_POPUP, perf.0 as usize, w!("Производительность"));
                 }
                 if c.raw["sourceCue"].is_object() {
                     if c.raw["sourceCue"]["kind"] == "site" {
@@ -2465,8 +2488,9 @@ impl App {
         match n {
             740..=742 | 750..=755 => self.batch(n)?,
             744 => {
-                if self.visible {
+                if self.visible || self.d.ctrl.disconnected {
                     self.action(Action::Stage);
+                    if self.visible || self.d.ctrl.disconnected {return Ok(())}
                 }
                 self.d.ctrl.disconnected = false;
                 self.d.ctrl.rehearsal = !self.d.ctrl.rehearsal;

@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Кадр • Телефон</title>
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>КАДР · Пульт</title>
 <style>
 *{box-sizing:border-box}body{background:#101116;color:#f7f7ff;font:15px system-ui;margin:16px auto;padding:0 14px;max-width:530px}button{font:inherit;font-weight:550;padding:13px 6px;background:#2c303e;border:none;color:white;border-radius:10px;overflow:hidden;text-overflow:ellipsis;cursor:pointer;touch-action:manipulation}button:active{opacity:.55}section,nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}#pads,nav{grid-template-columns:repeat(3,minmax(0,1fr))}nav{background:#1c1e28;padding:4px;border-radius:12px;gap:3px}nav button{background:transparent;font-size:14px}nav .active,.chosen{background:#3658c4}#take{background:#ffc05b;color:#18171b;grid-column:span 2;font-weight:700}p{padding:10px;background:#20212a;border-radius:8px;overflow-wrap:anywhere;margin:10px 0}small{color:#a7b3d5}.on{background:#9e3947}#video{display:block;color:#9be2c0;overflow-wrap:anywhere}button:disabled{opacity:.5}
 #pre{color:#ffcb6e;margin:8px 0;overflow-wrap:anywhere}#frame,.thumb{display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;background:#08090d;border-radius:10px;container-type:inline-size}
@@ -28,25 +28,117 @@
 #preferences{margin:12px 0}#preferences summary{color:#b8c5dd}#preferences label{display:block;padding:8px 0}
 #arrange div{display:flex;align-items:center;gap:8px;margin:6px 0}#arrange span{flex:1}
 #arrange button{padding:7px 16px}.helper #arrange{display:none}
+body{color-scheme:dark;--panel:#1b1e28;--line:#303646;--gold:#ffca76;margin:12px auto;padding-bottom:24px}
+header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+header b{letter-spacing:2px;margin-right:auto}
+header button,#hostMode{font-size:14px;min-height:42px;padding:8px 12px;margin:0}
+#link{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+#status{float:none}#connection{background:#1b2928}
+#preferences summary,summary{cursor:pointer;padding:7px 0}
+#layout{font:inherit;background:#262c39;padding:10px;border:1px solid #495269;border-radius:9px;margin-left:10px}
+#live{border-left:3px solid #fa616b;font-weight:600}
+#frame{margin:12px auto;width:100%;max-width: min(100%,78vh)}
+#mainKeys button{min-height:52px;font-size:17px}
+#take{font-size:19px}#video{font-variant-numeric:tabular-nums}
+#video.ending{color:var(--gold);font-weight:bold}
+#desk>*{min-width:0}#main,#tools,#upcoming{overflow-wrap:anywhere}
+#mainKeys,#transport{gap:9px}
+#settingsSlide{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;color:#c5cde2}
+input[type=checkbox]{accent-color:#688afa}
+#mobileBlocks .chosen{box-shadow:inset 3px 0 var(--gold)}
+#future .cue{border:1px solid var(--line);min-height:56px}
+#future .cue:active{border-color:var(--gold)}
+#future .thumb{background:#101218}
+#future .thumb img{object-fit:contain}
+#hint{display:block;margin:7px 0 12px}
+#visual #mode:empty,#video:empty{display:none}
+.offline #desk,.offline #transport{opacity:.52}
+.offline #connection{background:#442629}
+.helper #clicker,.helper #layoutLabel,.host #settingsSlide,.click #settingsSlide,.click #mode,.click #pre,.click #tools,.click #upcoming,.click nav,.click #videoKeys,.click #memo,.click #macro,.click #plan,.click #hostMode{display:none!important}
+.click #mainKeys button{min-height:clamp(62px,13dvh,140px);font-size:clamp(20px,3.8vw,32px)}
+.click #frame{max-width:42vh}.click #hold:disabled{display:none}
+.click #pause{grid-column:span 2}.click #hold{grid-column:span 2}
+.click #clicker,.host #hostMode{background:#3658c4}
+.host #duck{grid-column:span 2}
+.tablet{max-width:1640px;padding:0 20px 20px}
+.tablet #link{float:right;margin-top:12px}
+.tablet #preferences{max-width:490px}
+.tablet nav{grid-template-columns:1fr 1fr;max-width:440px}
+.tablet nav button:nth-child(2){display:none}
+.tablet #desk{display:grid;grid-template-columns:minmax(246px,36fr) minmax(0,64fr);gap:14px;align-items:start}
+.tablet #desk>*{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:14px}
+.tablet #upcoming{grid-column:1;grid-row:1;max-height:calc(100dvh - 60px);overflow:auto;position:sticky;top:10px}
+.tablet #visual{grid-column:2;grid-row:1}
+.tablet #tools{grid-column:2}
+.tablet h3:first-child{margin-top:0}
+.tablet #future .cue{background:#262a38}
+.tablet #frame{max-width:80vh}
+.tablet #mainKeys button{min-height:58px}
+.tablet #tools section:first-child{margin-top:0}
+.tablet #transport button{background:#32415f}
+.tablet #transport .on{background:#9e3947}
+@media(min-width:1000px){
+ .tablet #desk{grid-template-columns:minmax(232px,26fr) minmax(345px,44fr) minmax(290px,30fr)}
+ .tablet #tools{grid-column:3;grid-row:1;max-height:calc(100dvh - 60px);position:sticky;top:10px;overflow:auto}
+}
+@media(max-width:680px){
+ .tablet{padding:0 10px 12px}
+ .tablet #desk{display:flex;flex-direction:column;align-items:stretch}
+ .tablet #upcoming{position:static;max-height:45dvh}
+ .tablet #link{float:none}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .click{max-width:950px}.click #visual{display:grid;grid-template-columns:40% 1fr;gap:8px}
+ .click #mainKeys{grid-column:2;grid-row:1/span 2;margin:0}
+ .click #frame{max-width:100%}.click #mainKeys button{min-height:46px;font-size:17px}
+}
+#link{gap:9px}
+#score{grid-column:span 2}
+#mainKeys button:active{transform:scale(.98)}
+@media(min-width:681px){
+ .tablet{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:18px}
+ .tablet header{grid-column:1;grid-row:1}
+ .tablet #link{grid-column:2;grid-row:1;margin:0}
+ .tablet header b{margin-right:15px}
+ .tablet #preferences{grid-column:2;grid-row:2;margin:0;justify-self:end}
+ .tablet #preferences[open]{grid-column:1/-1;grid-row:3;justify-self:stretch}
+ .tablet nav{grid-column:1;grid-row:2;margin:8px 0;padding:3px}
+ .tablet nav button{padding:10px}
+ .tablet #live,.tablet #plan,.tablet #desk{grid-column:1/-1;min-width:0}
+ .tablet #live{margin:0 0 10px}
+ .tablet #frame{max-width:60vh}
+ .tablet #timerSize{min-width:0}
+ .tablet #desk{min-width:0}
+ .tablet #mainKeys{margin-bottom:0}
+ .tablet #mainKeys button{min-height:50px}
+ .tablet #settingsSlide label{padding:2px 0!important}
+ .tablet #pre label{display:none}
+ .tablet #pre select{padding:8px}
+ .tablet #tools,.tablet #upcoming{scrollbar-width:thin}
+}
+@media(min-width:681px) and (max-height:740px){
+ .tablet #frame{max-width:47vh}
+}
 </style>
-<b>◩　КАДР</b><button id="hostMode">Ведущий</button><small id="status">Подключение…</small><span id="connection"></span>
+<header><b>◩ КАДР</b><button id="clicker">Кликер</button><button id="hostMode">Ведущий</button></header><div id="link"><small id="status">Подключение…</small><span id="connection"></span></div>
 <details id="preferences"><summary>Настроить пульт</summary>
+<label id="layoutLabel">Вид пульта<select id="layout"><option value="auto">Авто</option><option value="phone">Телефон</option><option value="tablet">Планшет</option></select></label>
 <button id="fullscreen">На весь экран</button>
 <label><input id="haptic" type="checkbox"> Вибрация при команде</label><div id="arrange"></div></details>
 <nav><button class="active">Пульт</button><button>Далее</button><button>Музыка</button></nav>
 <p id="live"></p><p id="plan" hidden></p>
-<div id="visual">
-<label style="display:block;padding:7px 0"><input type="checkbox" id="instant"> Слайды сразу в эфир</label><label style="display:block;padding:7px 0"><input type="checkbox" id="advance"> Следующий в предпросмотре</label><small id="mode"></small><div id="pre"><label for="scenario">Предпросмотр</label><select id="scenario" disabled><option>Загрузка сценария…</option></select><select id="page" hidden aria-label="Страница PDF"></select></div><div id="frame">Загрузка…</div><small id="video" aria-live="polite"></small><section id="videoKeys" hidden><button id="seekBack">−10 с</button><button id="seekForward">+10 с</button></section><button id="macro" hidden></button><p id="memo" hidden></p>
+<div id="desk"><div id="visual"><div id="settingsSlide">
+<label style="display:block;padding:7px 0"><input type="checkbox" id="instant"> Слайды сразу в эфир</label><label style="display:block;padding:7px 0"><input type="checkbox" id="advance"> Следующий в предпросмотре</label></div><small id="mode"></small><div id="pre"><label for="scenario">Предпросмотр</label><select id="scenario" disabled><option>Загрузка сценария…</option></select><select id="page" hidden aria-label="Страница PDF"></select></div><div id="frame">Загрузка…</div><small id="video" aria-live="polite"></small><section id="videoKeys" hidden><button id="seekBack">−10 с</button><button id="seekForward">+10 с</button></section><button id="macro" hidden></button><p id="memo" hidden></p>
 <section id="mainKeys"><button id="prev">‹ Назад</button><button id="next">Вперёд ›</button><button id="take">В эфир</button><button id="pause">Пауза</button><button id="hold">▶ Видео</button></section>
 </div>
 <div id="upcoming" hidden><h3>Дальше по сценарию</h3><small id="hint">Нажмите на материал для предпросмотра</small><div id="future"></div><details><summary>Группы сценария</summary><div id="mobileBlocks"></div></details></div>
-<div id="tunes" hidden><div id="yaRemote" hidden><h3>Управление медиаклавишами</h3><p id="yaName"></p><section style="grid-template-columns:repeat(3,1fr)"><button id="yaPrev">‹ Назад</button><button id="yaToggle">▶ Пуск</button><button id="yaNext">Далее ›</button></section></div><h3>Очередь КАДР</h3><p id="song"></p><section><button id="mPrev">⏮ Предыдущий</button><button id="mNext">Следующий ⏭</button></section></div>
+<div id="tools"><div id="tunes" hidden><div id="yaRemote" hidden><h3>Управление медиаклавишами</h3><p id="yaName"></p><section style="grid-template-columns:repeat(3,1fr)"><button id="yaPrev">‹ Назад</button><button id="yaToggle">▶ Пуск</button><button id="yaNext">Далее ›</button></section></div><h3>Очередь КАДР</h3><p id="song"></p><section><button id="mPrev">⏮ Предыдущий</button><button id="mNext">Следующий ⏭</button></section></div>
 <section id="transport"><button id="music">▶ Музыка</button><button id="duck">Приглушить</button></section>
 <div id="tracks" hidden></div>
 <div id="main"><details id="layoutPhone"><summary>Вид пульта</summary><p><label><input id="takeFirst" type="checkbox"> «В эфир» над стрелками</label></p><p><label><input id="notesFirst" type="checkbox"> Заметки перед кадром</label></p></details><details id="customSounds" hidden><summary>Мои звуки</summary><section id="pads"></section><button id="stop">Остановить звуки</button></details><section><button id="score">Табло</button></section><div id="teamList"></div>
 <h3>Таймер · <span id="remaining"></span></h3>
 <section id="timeFields"><label><input id="minutes" type="number" min="0" max="599"> мин</label><label><input id="seconds" type="number" min="0" max="59"> сек</label><button id="setTime">Задать время</button><button id="timerStart">Пуск</button><button id="timerPause">Пауза</button><button id="timerStop">Стоп и скрыть</button></section><div class="timerLayout"><label><input id="timerFull" type="checkbox"> На весь экран</label><select aria-label="Расположение таймера" id="timerPlace"><option value="0">Сверху слева</option><option value="1">Сверху по центру</option><option value="2">Сверху справа</option><option value="3">Слева по центру</option><option value="4">По центру</option><option value="5">Справа по центру</option><option value="6">Снизу слева</option><option value="7">Снизу по центру</option><option value="8">Снизу справа</option></select><label>Размер <input type="range" min="3" max="16" id="timerSize" value="6"><output id="timerScale">100%</output></label></div></div>
-<script>
+</div></div><script>
 const $=id=>document.getElementById(id),key=location.hash.slice(1),el=t=>document.createElement(t)
 const pref=(key,d)=>{try{return localStorage.getItem('kadr.'+key)??d}catch{return d}}
 const savePref=(key,val)=>{try{localStorage.setItem('kadr.'+key,val)}catch{}}
@@ -69,12 +161,33 @@ function arrange(){
  })
 }
 arrange()
+const layout=$('layout'),wide=matchMedia('(min-width:700px) and (min-height:540px)')
+layout.value=pref('layout','auto')
+if(!layout.value)layout.value='auto'
+let tab=0
+function reflow(){
+ const body=document.body.classList
+ const tablet=!['helper','host','click'].some(c=>body.contains(c))&&
+   (layout.value==='tablet'||(layout.value==='auto'&&wide.matches))
+ body.toggle('tablet',tablet)
+ if(tablet&&tab===1)tab=0
+ tabs.forEach((t,n)=>t.classList.toggle('active',n===tab))
+ $('visual').hidden=!tablet&&tab===2
+ $('upcoming').hidden=!tablet&&tab!==1
+ $('main').hidden=tab!==0
+ $('transport').hidden=tab===1
+ $('tunes').hidden=$('tracks').hidden=tab!==2
+ $('clicker').textContent=body.contains('click')?'Выйти из кликера':'Кликер'
+}
+layout.onchange=()=>{savePref('layout',layout.value);reflow()}
+wide.addEventListener('change',reflow)
+$('clicker').onclick=()=>{
+ document.body.classList.toggle('click')
+ tab=0;reflow();window.scrollTo(0,0)
+}
 const tabs=[...document.querySelectorAll('nav button')]
-tabs.forEach((b,i)=>b.onclick=()=>{
- tabs.forEach((t,n)=>t.classList.toggle('active',n===i))
- $('visual').hidden=i===2;$('upcoming').hidden=i!==1;$('main').hidden=i!==0
- $('transport').style.display=i===1?'none':'';$('tunes').hidden=$('tracks').hidden=i!==2
-})
+tabs.forEach((b,i)=>b.onclick=()=>{tab=i;reflow()})
+reflow()
 for(let i=0;i<12;i++){let b=el('button');b.id='pad'+i;$('pads').append(b)}
 let stamp=0,spin,playlist='',revision=-1,busy=false
 function preview(box,row,animate){
@@ -91,10 +204,12 @@ function preview(box,row,animate){
 async function request(path,cmd){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),4500)
  let r
- try{r=await fetch('/'+path,{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,cmd})})}finally{clearTimeout(timeout)}
+ if(path==='cmd'&&cmd!=='ping'&&Date.now()-lastReply>4000){clearTimeout(timeout);throw Error()}
+ let data
+ try{r=await fetch('/'+path,{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,cmd})});data=await r.json()}finally{clearTimeout(timeout)}
  if(!r.ok)throw Error()
  if(path==='cmd'&&cmd!=='ping'&&$('haptic').checked){try{navigator.vibrate?.(18)}catch{}}
- return r.json()
+ return data
 }
 for(const [id,mode] of [['instant','direct'],['advance','advance']])$(id).onchange=async e=>{try{await request('cmd',mode+(e.target.checked?'On':'Off'));setTimeout(poll,70)}catch{e.target.checked=!e.target.checked}}
 function renderTracks(s){
@@ -135,15 +250,15 @@ let lastReply=0,stampTake=0,heartbeat=0
 $('hostMode').onclick=()=>{
  const on=document.body.classList.toggle('host')
  $('hostMode').textContent=on?'Все функции':'Ведущий'
- if(on)tabs[0].click()
+ tab=0;reflow()
 }
-setInterval(()=>{
- if(Date.now()-lastReply>4000){
-  document.body.classList.add('offline')
-  $('connection').textContent='';$('status').textContent='Переподключение…'
-  $('memo').textContent='';$('memo').hidden=true
- }
-},1000)
+function disconnected(){
+ lastReply=0;document.body.classList.add('offline')
+ $('desk').inert=true
+ $('connection').textContent='Нет связи';$('status').textContent='Переподключение…'
+ $('memo').textContent='';$('memo').hidden=true
+}
+setInterval(()=>{if(Date.now()-lastReply>4000)disconnected()},1000)
 let menuId='',rows=[],pageKey='',pendingPick=null
 function pickFromMenu(e){
  const select=e.target
@@ -174,7 +289,7 @@ async function renderCatalog(s){
     summary.textContent=v.block||'Без группы';blockList=el('details');blockList.append(summary);$('mobileBlocks').append(blockList)
     if(v.block===rows[s.activeGroup]?.block)blockList.open=true
    }
-   const choice=el('button');choice.textContent=v.name
+   const choice=el('button');choice.textContent=v.name;v.button=choice
    choice.onclick=()=>pickFromMenu({target:{value:v.first}})
    blockList.append(choice)
    if(v.block!==last){
@@ -188,6 +303,7 @@ async function renderCatalog(s){
   menu.disabled=!rows.length
  }
  rows.forEach((v,i)=>{
+  v.button.classList.toggle('chosen',i===s.activeGroup)
   const o=menu.options[i],name=(s.played?.[i]?'✓ ':'')+o.dataset.title
   if(o.textContent!==name)o.textContent=name
  })
@@ -254,8 +370,12 @@ async function poll(){
  if(Date.now()-heartbeat>2000){heartbeat=Date.now();request('cmd','ping').catch(()=>{})}
  $('connection').textContent=latency<120?'● Хорошая':latency<400?'● Средняя':'● Медленная'
  $('connection').classList.toggle('slow',latency>=120)
- lastReply=Date.now();document.body.classList.remove('offline')
- document.body.classList.toggle('helper',s.role==='helper')
+ lastReply=Date.now();document.body.classList.remove('offline');$('desk').inert=false
+ if(document.body.classList.contains('helper')!==(s.role==='helper')){
+  document.body.classList.toggle('helper',s.role==='helper')
+  document.body.classList.remove('click','host')
+  tab=0;reflow()
+ }
  if(s.role==='helper'){
   document.body.classList.remove('host');$('hostMode').textContent='Ведущий'
   $('status').textContent='Помощник · '+latency+' мс'
@@ -275,27 +395,32 @@ async function poll(){
 
  if(!s.video)return
  $('status').textContent=(s.role==='helper'?'Помощник':s.rehearsal?'Репетиция':s.screen?'Зал открыт':'Зал закрыт')+' · '+latency+' мс';$('live').textContent=(s.rehearsal?'Репетиция · ':'🔴 Эфир · ')+s.live;await renderCatalog(s)
- $('video').textContent=s.video.info
+ const left=s.video.left
+ const clock=left==null?'':Math.floor(left/60)+':'+String(left%60).padStart(2,'0')
+ $('video').textContent=s.video.info+(clock?' · Осталось '+clock:'')
+ $('video').classList.toggle('ending',left!=null&&left<=10)
  $('hold').textContent=s.video.label;$('hold').disabled=!s.screen||s.video.inactive
  $('take').textContent=s.prepareSource?'Подготовьте источник на ПК':s.preVideo?'▶ Видео в эфир с начала':'В эфир'
  $('pause').textContent=s.pause?'Продолжить':'Пауза';$('pause').classList.toggle('on',s.pause);$('duck').classList.toggle('on',s.duck);$('duck').textContent=s.duck?'Вернуть звук':'Приглушить'
  $('customSounds').hidden=!s.pads.some(Boolean)
  s.pads.forEach((v,i)=>{const b=$('pad'+i);b.hidden=!v;b.textContent=v||''});renderTools(s);renderTracks(s)
- if(s.rev!==revision){clearInterval(spin);revision=s.rev;$('frame').textContent='Загрузка…';$('future').replaceChildren();stamp=0}
- if(s.stamp&&stamp!==s.stamp){
+ if(s.rev!==revision){clearInterval(spin);revision=s.rev;$('frame').textContent='Загрузка…';$('future').replaceChildren();stamp=-1}
+ if(stamp!==s.stamp){
   const data=await request('preview');if(data.rev!==revision)return
   stamp=data.stamp;clearInterval(spin);preview($('frame'),data.rows[0],true);$('future').replaceChildren()
   if(data.rows.length<2)$('future').textContent='Конец сценария'
   data.rows.slice(1).forEach(item=>{
-   const b=el('button'),thumb=el('div');b.id='cue'+item.n;b.className='cue';thumb.className='thumb'
+   const b=el('button'),thumb=el('div');b.onclick=()=>pickFromMenu({target:{value:item.n}});b.className='cue';thumb.className='thumb'
    preview(thumb,item,false);b.append(thumb,item.name);$('future').append(b)
   })
  }
- }catch{$('status').textContent='Нет связи · проверьте QR'}finally{busy=false}
+ }catch{
+  if(Date.now()-lastReply>4000)disconnected()
+ }finally{busy=false}
 }
 document.onclick=async e=>{
  const b=e.target.closest('button[id]');if(!b)return
- if(b.closest('#preferences')||b.id==='hostMode'||Date.now()-lastReply>4000)return
+ if(b.id==='clicker'||b.closest('#preferences')||b.id==='hostMode'||Date.now()-lastReply>4000)return
  let cmd=b.id==='macro'?b.dataset.cmd:b.id
  if(['take','hold','pause','next','prev','macro'].includes(b.id)){
   if(Date.now()-stampTake<400)return
@@ -308,7 +433,7 @@ document.onclick=async e=>{
  }
  try{await request('cmd',cmd);setTimeout(poll,70)}catch{$('status').textContent='Нет связи · проверьте QR'}
 }
-window.addEventListener('offline',()=>{lastReply=0;document.body.classList.add('offline');$('connection').textContent='';$('status').textContent='Переподключение…'})
+window.addEventListener('offline',disconnected)
 window.addEventListener('online',poll)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})
 poll();setInterval(()=>{if(!document.hidden)poll()},450)

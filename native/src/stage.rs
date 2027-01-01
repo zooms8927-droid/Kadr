@@ -1,7 +1,8 @@
 use super::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::UI::Shell::ShellExecuteW;
-pub struct Mirror(isize, pub HWND);
+// DWM mirrors are live. Reapplying identical geometry does not refresh frames.
+pub struct Mirror(isize, pub HWND, std::cell::Cell<Option<(RECT, bool)>>);
 impl Drop for Mirror {
     fn drop(&mut self) {
         unsafe {
@@ -11,7 +12,11 @@ impl Drop for Mirror {
 }
 impl Mirror {
     pub unsafe fn new(dst: HWND, src: HWND) -> Option<Self> {
-        Some(Self(DwmRegisterThumbnail(dst, src).ok()?, src))
+        Some(Self(
+            DwmRegisterThumbnail(dst, src).ok()?,
+            src,
+            Default::default(),
+        ))
     }
     pub unsafe fn place(&self, r: RECT, visible: bool) {
         self.place_checked(r, visible);
@@ -26,7 +31,10 @@ impl Mirror {
             (k * s.right as f64) as i32,
             (k * s.bottom as f64) as i32,
         );
-        DwmUpdateThumbnailProperties(
+        if self.2.get() == Some((r, visible)) && IsWindow(self.1).as_bool() {
+            return true;
+        }
+        let ok = DwmUpdateThumbnailProperties(
             self.0,
             &DWM_THUMBNAIL_PROPERTIES {
                 dwFlags: 1 | 4 | 8 | 16,
@@ -37,7 +45,9 @@ impl Mirror {
                 ..Default::default()
             },
         )
-        .is_ok()
+        .is_ok();
+        self.2.set(ok.then_some((r, visible)));
+        ok
     }
 }
 unsafe extern "system" fn collect(h: HWND, l: LPARAM) -> BOOL {
@@ -143,6 +153,9 @@ impl App {
         } else if IsWindowVisible(d.preview_hw).as_bool() {
             let _ = ShowWindow(d.preview_hw, SW_HIDE);
         }
+        if let Some(p) = &mut d.preview_player {
+            p.resize();
+        }
         if let Some(m) = &d.monitor {
             m.place(
                 ui::rect(x * z / 100, top * z / 100, first * z / 100, h * z / 100),
@@ -176,6 +189,7 @@ impl App {
         let show =
             self.visible && !d.ctrl.rehearsal && !self.test && !IsIconic(self.stage).as_bool();
         if let Some(v) = &mut d.break_player {
+            v.resize();
             v.visibility(d.hold && !d.board);
         }
         // Keep the countdown on its own HWND. Media Foundation owns the break video surface.

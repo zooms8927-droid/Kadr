@@ -773,16 +773,18 @@ impl Project {
         Ok(p.list)
     }
     pub unsafe fn inspect(&self) -> String {
-        let Ok((_, assets)) = self.compact() else {
+        let Ok((header, assets)) = self.compact() else {
             return "Неверные ссылки на вложения".into();
         };
         let mut errors = vec![];
-        for a in &assets {
+        let mut durations = vec![0.; assets.len()];
+        for (index, a) in assets.iter().enumerate() {
             let size = a.meta[0].as_u64().unwrap_or(0);
             let start = a.embedded.as_ref().map_or(0, |x| x.0);
             let valid = File::open(&a.path)
                 .and_then(|mut f| {
                     if size == 0
+                        || (a.embedded.is_none() && f.metadata()?.len() != size)
                         || start
                             .checked_add(size)
                             .is_none_or(|v| v > f.metadata().map_or(0, |m| m.len()))
@@ -800,17 +802,18 @@ impl Project {
             c.file = Some(a.clone());
             c.kind = classify(&a.suffix());
             let reason = if !valid {
-                "нет файла или обрыв"
+                "нет доступа или изменился размер файла"
             } else if c.kind == Kind::Image && crate::ui::Image::load(&c).is_none() {
                 "ошибка изображения"
             } else if c.kind == Kind::Video
-                && !crate::frames::embedded(
+                && !crate::frames::probe_frames(
                     &if c.video_range().is_some() {
                         c
                     } else {
                         c.test_range()
                     },
                     1,
+                    &mut durations[index],
                 )
                 .is_ok_and(|v| !v.is_empty())
             {
@@ -829,6 +832,25 @@ impl Project {
                 a.meta[2].as_str().unwrap_or("Файл"),
                 reason
             ));
+        }
+        if let Some(items) = header["items"].as_array() {
+            for (i, c) in items.iter().enumerate() {
+                let Some(duration) = c["file"]["blob"]
+                    .as_u64()
+                    .and_then(|j| durations.get(j as usize))
+                else {
+                    continue;
+                };
+                let start = c["clip"]["from"].as_f64().unwrap_or_default();
+                let end = c["clip"]["to"].as_f64().unwrap_or_default();
+                if *duration > 0. && (start >= *duration || end > *duration + 0.1) {
+                    errors.push(format!(
+                        "Карточка {} — границы фрагмента выходят за длительность видео ({:.1} с)",
+                        i + 1,
+                        duration
+                    ));
+                }
+            }
         }
         format!("Вложений — {} · проблем — {}\n{}\nПроверены размер, чтение фрагментов, изображения, начало видео и аудио.",assets.len(),errors.len(),errors.join("\n"))
     }

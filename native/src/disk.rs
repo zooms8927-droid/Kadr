@@ -112,7 +112,7 @@ impl Monitor {
             self.detailed = detailed;
         }
         if self.rx.is_none() {
-            let (tx, rx) = std::sync::mpsc::channel();
+            let (tx, rx) = std::sync::mpsc::sync_channel(2);
             self.rx = Some(rx);
             self.last = (-1, -1);
             std::thread::spawn(move || {
@@ -181,13 +181,38 @@ pub struct Stats {
     started: Option<Instant>,
     pub disk: i32,
     pub gpu: i32,
+    pub memory: Option<(u64, u64)>,
+    pub fps: Option<f64>,
+    pub dropped: Option<u32>,
+    rate: Option<(Instant, Instant, u32)>,
+    budget_at: Option<Instant>,
 }
 fn number<T: ToString>(v: Option<T>) -> String {
     v.map(|n| n.to_string()).unwrap_or_default()
 }
 impl Stats {
+    pub fn memory_pressure(&self) -> bool {
+        self.memory
+            .is_some_and(|(used, budget)| used >= budget - budget / 8)
+    }
+    fn sample_rate(&mut self, start: Instant, now: Instant, rendered: u32) {
+        if let Some((id, t, n)) = self.rate {
+            if id == start && rendered >= n {
+                let dt = now.saturating_duration_since(t).as_secs_f64();
+                if dt < 1.0 {
+                    return;
+                }
+                self.fps = Some((rendered - n) as f64 / dt);
+                self.rate = Some((start, now, rendered));
+                return;
+            }
+        }
+        self.fps = None;
+        self.rate = Some((start, now, rendered));
+    }
     pub fn defer_preload(&self) -> bool {
-        self.disk >= 80
+        self.memory_pressure()
+            || self.disk >= 80
             || self.gpu >= 8500
             || self
                 .pressure
@@ -213,7 +238,14 @@ impl Stats {
     }
     pub fn tick(&mut self, p: Option<&super::Video>, preparing: bool) {
         PLAY.store(p.is_some_and(|p| p.playing()), Relaxed);
+        if p.is_none() {
+            self.rate = None;
+            self.fps = None;
+            self.dropped = None;
+        }
         if !self.active && p.is_none() && !preparing {
+            self.memory = None;
+            self.budget_at = None;
             self.pressure = None;
             self.previous = None;
             self.disk = -1;
@@ -229,9 +261,24 @@ impl Stats {
             return;
         }
         self.last = Some(Instant::now());
-        (self.disk, self.gpu) = self.monitor.sample(self.active);
+        if self
+            .budget_at
+            .is_none_or(|t| t.elapsed() >= Duration::from_secs(1))
+        {
+            self.memory = super::video::local_budget();
+            self.budget_at = self.last;
+        }
+        // Use the same load guard with the diagnostics strip hidden.
+        (self.disk, self.gpu) = self.monitor.sample(self.active || p.is_some());
         BUSY.store(self.disk, Relaxed);
         let counters = p.and_then(|v| Some((v.frames(false)?, v.frames(true)?)));
+        self.dropped = counters.map(|(_, d)| d);
+        if let Some((video, (f, _))) = p.zip(counters) {
+            self.sample_rate(video.start, Instant::now(), f);
+        } else {
+            self.fps = None;
+            self.rate = None;
+        }
         let delta = p
             .zip(counters)
             .and_then(|(v, (f, d))| self.observe(v.start, f, d, v.events()));
@@ -256,7 +303,7 @@ impl Stats {
             self.samples.drain(..240);
         }
         self.samples.push(format!(
-            "{};{};{};{};0;{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{}",
+            "{};{};{};{};0;{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{}",
             p.start.elapsed().as_millis(),
             number(p.first),
             (p.position() * 1000.) as u64,
@@ -283,11 +330,15 @@ impl Stats {
             self.defer_preload() as u8,
             p.revealed() as u8,
             p.bound() as u8,
-            p.route_events()
+            p.route_events(),
+            number(self.fps.map(|v| format!("{v:.1}"))),
+            number(self.memory.map(|m| m.0)),
+            number(self.memory.map(|m| m.1)),
+            p.restarted as u8
         ));
     }
     pub fn csv(&self) -> String {
-        format!("elapsed_ms;position_response_ms;position_ms;disk_busy_percent;extracting;run;preloaded;open_to_frame_ms;take_to_frame_ms;render_observed_ms;frames;dropped;gpu_decode_percent;archive_bytes;process_read_bytes;process_write_bytes;next_open;renderer;open_to_metadata_ms;take_to_playing_ms;dropped_delta;counter_resets;waiting;stall_or_buffer;defer_preload;revealed;output_fixed;endpoint_events\r\n{}",self.samples.join("\r\n"))
+        format!("elapsed_ms;position_response_ms;position_ms;disk_busy_percent;extracting;run;preloaded;open_to_frame_ms;take_to_frame_ms;render_observed_ms;frames;dropped;gpu_decode_percent;archive_bytes;process_read_bytes;process_write_bytes;next_open;renderer;open_to_metadata_ms;take_to_playing_ms;dropped_delta;counter_resets;waiting;stall_or_buffer;defer_preload;revealed;output_fixed;endpoint_events;render_fps;gpu_local_bytes;gpu_budget_bytes;startup_retry\r\n{}",self.samples.join("\r\n"))
     }
 }
 
@@ -311,4 +362,22 @@ fn throttle_recovers_and_tracks_resets() {
     s.disk = 0;
     s.gpu = 8500;
     assert!(s.defer_preload());
+}
+
+#[test]
+fn fps_resets_on_restart_and_counter_wrap() {
+    let mut s = Stats::default();
+    let t = Instant::now();
+    let later = t + Duration::from_secs(1);
+    s.sample_rate(t, t, 12);
+    s.sample_rate(t, later, 72);
+    assert_eq!(s.fps, Some(60.0));
+    s.sample_rate(t, later, 4);
+    assert!(s.fps.is_none());
+    s.sample_rate(later, later, 10);
+    assert!(s.fps.is_none());
+    s.memory = Some((875, 1000));
+    assert!(s.defer_preload());
+    s.memory = Some((500, 1000));
+    assert!(!s.defer_preload());
 }

@@ -86,6 +86,20 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
 use windows::Win32::Graphics::DirectComposition::*;
 use windows::Win32::Graphics::{Direct3D::D3D_DRIVER_TYPE_HARDWARE, Direct3D11::*};
 thread_local! { static GPU:RefCell<Option<(ID3D11Device,IMFDXGIDeviceManager)>>=const{RefCell::new(None)}; }
+// Query only an existing device. A diagnostic tick must never start the GPU.
+pub fn local_budget() -> Option<(u64, u64)> {
+    use windows::Win32::Graphics::Dxgi::*;
+    GPU.with(|g| unsafe {
+        let guard = g.borrow();
+        let device = guard.as_ref()?.0.cast::<IDXGIDevice>().ok()?;
+        let adapter = device.GetAdapter().ok()?.cast::<IDXGIAdapter3>().ok()?;
+        let mut info = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+        adapter
+            .QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut info)
+            .ok()?;
+        (info.Budget > 0).then_some((info.CurrentUsage, info.Budget))
+    })
+}
 unsafe fn dxgi() -> Result<IMFDXGIDeviceManager> {
     if let Some((device, manager)) = GPU.with(|g| g.borrow().clone()) {
         if device.GetDeviceRemovedReason().is_ok() {
@@ -167,6 +181,8 @@ pub struct Video {
     pub first: Option<u128>,
     pub ended: bool,
     pub warm: bool,
+    pub restarted: bool,
+    start_guard: bool,
     pub io: (u64, u64),
     pub rendered_ms: Option<u128>,
     baseline_frames: u32,
@@ -206,8 +222,38 @@ impl Video {
     pub fn bound(&self) -> bool {
         self.endpoint.is_some()
     }
-    pub unsafe fn route_current(&self) -> bool {
-        !self.fixed || self.endpoint.is_none() || output_id().ok() == self.endpoint
+    // Only rebind a silent, never-started player. Never change a live clock.
+    pub unsafe fn refresh_route(&mut self) -> bool {
+        if self.shown {
+            return false;
+        }
+        if !self.fixed || self.endpoint.is_none() {
+            return true;
+        }
+        let Ok(current) = output_id() else {
+            // A transient failure to query Windows does not prove a route change.
+            return true;
+        };
+        if self.endpoint.as_ref() == Some(&current) {
+            return true;
+        }
+        let Ok(route) = self.mf.cast::<IMFMediaEngineAudioEndpointId>() else {
+            return false;
+        };
+        if route.SetAudioEndpointId(&current).is_err() {
+            return false;
+        }
+        self.endpoint = Some(current);
+        self.error() == 0
+    }
+    pub fn simulate_open_error(&self) {
+        self.signals.error.store(E_FAIL.0 as u32, Relaxed);
+    }
+    pub fn simulate_missing_play(&mut self) {
+        self.play_requested = false;
+    }
+    pub fn engine_id(&self) -> usize {
+        self.mf.as_raw() as usize
     }
     pub unsafe fn open(cue: Arc<Cue>, parent: HWND, owner: HWND, fixed: bool) -> Result<Self> {
         if std::env::var_os("KADR_VIDEO_LEGACY").is_none() {
@@ -302,6 +348,8 @@ impl Video {
             first: None,
             ended: false,
             warm: false,
+            restarted: false,
+            start_guard: false,
             io: disk::io_bytes(),
             rendered_ms: None,
             baseline_frames: 0,
@@ -400,9 +448,11 @@ impl Video {
         self.signals.metadata.load(Relaxed).checked_sub(1)
     }
     pub fn playing_ms(&self) -> Option<u64> {
-        self.signals.playing.load(Relaxed).checked_sub(1).map(|t| {
-            t.saturating_sub(self.start.duration_since(self.signals.since).as_millis() as u64)
-        })
+        self.signals
+            .playing
+            .load(Relaxed)
+            .checked_sub(1)
+            .map(|t| self.take_latency(t as u128) as u64)
     }
     pub fn ready_ms(&self) -> Option<u128> {
         self.signals
@@ -411,9 +461,22 @@ impl Video {
             .checked_sub(1)
             .map(|v| v as u128 / 1000)
     }
+    fn take_latency(&self, ms: u128) -> u128 {
+        // A replacement engine may be created after the original take.
+        ms.saturating_add(
+            self.signals
+                .since
+                .saturating_duration_since(self.start)
+                .as_millis(),
+        )
+        .saturating_sub(
+            self.start
+                .saturating_duration_since(self.signals.since)
+                .as_millis(),
+        )
+    }
     pub fn frame_ms(&self) -> Option<u128> {
-        self.ready_ms()
-            .map(|t| t.saturating_sub(self.start.duration_since(self.signals.since).as_millis()))
+        self.ready_ms().map(|t| self.take_latency(t))
     }
     pub fn frames(&self, dropped: bool) -> Option<u32> {
         unsafe {
@@ -453,6 +516,8 @@ impl Video {
         other.io = self.io;
         other.resume_from(self.start_at);
         other.shown = self.shown;
+        other.start_guard = self.start_guard;
+        other.restarted = self.restarted;
 
         *self = other;
         Ok(())
@@ -497,7 +562,14 @@ impl Video {
                 self.signals.error.store(1, Relaxed);
             }
         }
-        self.resize();
+        // Resize events are handled by WM_SIZE/paint. Do not query the parent
+        // or Media Foundation again for a stable, paused preload on every tick.
+        if self.layout.2 <= 0
+            || self.layout.3 <= 0
+            || self.format != self.signals.format.load(Relaxed)
+        {
+            self.resize();
+        }
         if self.shown
             && self.rendered_ms.is_none()
             && self
@@ -524,7 +596,8 @@ impl Video {
         // HWND renderers can need visibility before counting the first present.
         if self.rendered_ms.is_none()
             && !(self.ready()
-                && (self.composition.is_none() || self.start.elapsed().as_millis() >= 250))
+                && (self.composition.is_none()
+                    || (self.playing_ms().is_some() && self.start.elapsed().as_millis() >= 1000)))
         {
             return;
         }
@@ -551,16 +624,81 @@ impl Video {
         self.baseline_frames = self.frames(false).unwrap_or(0);
         self.mf.SetVolume(gain.clamp(0., 1.) as f64)?;
         self.mf.SetMuted(gain == 0.)?;
+        self.resize();
         self.play_requested = true;
         self.update();
         if self.error() != 0 {
             return Err(E_FAIL.into());
         }
         self.shown = true;
+        self.start_guard = true;
         self.present();
         Ok(())
     }
+    // Only the program player may retry, once, before any playback.
+    // Pausing, seeking, or observing playback permanently disarms this take.
+    pub unsafe fn guard_start(&mut self) {
+        if !self.start_guard {
+            return;
+        }
+        if self.rendered_ms.is_some()
+            || self.playing_ms().is_some()
+            || self.first.is_some()
+            || self.error() != 0
+            || self.ended
+        {
+            self.start_guard = false;
+            return;
+        }
+        let elapsed = self.start.elapsed().as_millis();
+        if elapsed < 1500 {
+            return;
+        }
+        if self.position() > self.start_at + 0.02 {
+            self.start_guard = false;
+            return;
+        }
+        if self.restarted {
+            if elapsed >= 6000 {
+                self.signals.error.store(0x800705B4, Relaxed);
+            }
+            return;
+        }
+        let gain = if self.mf.GetMuted().as_bool() {
+            0.
+        } else {
+            self.mf.GetVolume() as f32
+        };
+        let attempt = (|| -> Result<Self> {
+            // Do not carry a stale Windows endpoint into the rescue player.
+            let mut other = Self::open(
+                self.cue.clone(),
+                self.parent,
+                HWND(self.signals.owner as _),
+                self.fixed,
+            )?;
+            if self.playing_ms().is_some() || self.position() > self.start_at + 0.02 {
+                self.start_guard = false;
+                return Err(E_FAIL.into());
+            }
+            self.mf.SetMuted(true)?;
+            self.play_requested = false;
+            let _ = self.mf.Pause();
+            other.resume_from(self.start_at);
+            other.activate(gain)?;
+            other.restarted = true;
+            other.start = self.start;
+            other.io = self.io;
+            Ok(other)
+        })();
+        match attempt {
+            Ok(other) => *self = other,
+            Err(e) if self.start_guard => self.signals.error.store(e.code().0 as u32, Relaxed),
+            Err(_) => {}
+        }
+    }
     pub unsafe fn pause(&mut self) -> Result<()> {
+        self.start_guard = false;
         self.play_requested = false;
         self.mf.Pause()
     }
@@ -586,6 +724,7 @@ impl Video {
         unsafe {
             self.mf.SetCurrentTime(t.max(0.))?;
         }
+        self.start_guard = false;
         self.ended = false;
         Ok(())
     }

@@ -419,8 +419,12 @@ pub unsafe fn paint(app: &mut App, dc: HDC, w: i32, h: i32) {
         tile(dc, rect(x, y, width, 76), 0x1b2233, 0x3e4c69);
         text(
             dc,
-            rect(x + 14, y + 3, width - 300, 35),
-            "ТЕСТ ВИДЕО   ·   Rust   /   Windows Media Foundation",
+            rect(x + 14, y + 3, width - 242, 35),
+            &format!("{}  ·  {} FPS  ·  Пропуски {}  ·  VRAM {}",
+                app.player.as_ref().map_or("Видео",Video::renderer),
+                d.stats.fps.map_or("—".into(),|v|format!("{v:.1}")),
+                d.stats.dropped.map_or("—".into(),|v|v.to_string()),
+                d.stats.memory.map_or("—".into(),|(u,b)|format!("{}/{} МБ",u>>20,b>>20))),
             14,
             TEXT,
             true,
@@ -1000,7 +1004,11 @@ pub unsafe fn paint(app: &mut App, dc: HDC, w: i32, h: i32) {
         true,
     );
     p.cmd(w - 469, 13, 84, "Телефон", 130);
-    let display = if GetSystemMetrics(SM_CMONITORS) == 1 {
+    let display = if d.ctrl.disconnected {
+        "⚠ Экран отключён".into()
+    } else if d.ctrl.missing>0 {
+        format!("⚠ Нет экранов · {}",d.ctrl.missing)
+    } else if GetSystemMetrics(SM_CMONITORS) == 1 {
         "Подключите второй экран".into()
     } else if !d.ctrl.extra.is_empty() {
         format!("Экраны зала · {}  ▾", 1 + d.ctrl.extra.len())
@@ -1014,6 +1022,8 @@ pub unsafe fn paint(app: &mut App, dc: HDC, w: i32, h: i32) {
         rect(w - 145, 13, 125, 39),
         if d.ctrl.rehearsal {
             "Репетиция"
+        } else if d.ctrl.disconnected {
+            "Отменить показ"
         } else if app.visible {
             "Закрыть экран"
         } else {

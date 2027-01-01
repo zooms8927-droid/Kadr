@@ -672,6 +672,11 @@ impl Thumbnails {
         self.wanted.is_empty()
     }
     pub fn submit(&mut self, window: HWND) {
+        // Shell video thumbnails may seek far into multi-GB MP4s. Keep cached
+        // thumbnails but defer new video decodes while the stage is playing.
+        if disk::PLAY.load(std::sync::atomic::Ordering::Relaxed) {
+            self.wanted.retain(|c| c.kind != Kind::Video);
+        }
         if self.sent.len() == self.wanted.len()
             && self
                 .sent

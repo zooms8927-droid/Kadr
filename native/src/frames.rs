@@ -77,6 +77,13 @@ mod tests {
 
 // Obtain small preview frames without expanding a .kadr video into TEMP.
 pub unsafe fn embedded(c: &Cue, count: usize) -> windows::core::Result<Vec<Vec<u8>>> {
+    probe_frames(c, count, &mut 0.)
+}
+pub unsafe fn probe_frames(
+    c: &Cue,
+    count: usize,
+    length: &mut f64,
+) -> windows::core::Result<Vec<Vec<u8>>> {
     use windows::core::{GUID, PROPVARIANT};
     use windows::Win32::Media::MediaFoundation::*;
     video::init()?;
@@ -125,6 +132,7 @@ pub unsafe fn embedded(c: &Cue, count: usize) -> windows::core::Result<Vec<Vec<u
         .and_then(|d| u64::try_from(&d).ok())
         .unwrap_or_default() as f64
         / 1e7;
+    *length = duration;
     let end = if c.end > c.start {
         c.end.min(duration)
     } else {
